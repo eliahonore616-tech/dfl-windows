@@ -131,6 +131,7 @@ label.rd{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 14px;
 .ro [data-act=gonew],.ro [data-act=delagent],.ro [data-act=tedit],.ro [data-act=histodel],.ro [data-act=docdel],.ro .histoform,.ro #docCat,.ro label:has(#docAdd),.ro a[href^="#/nouveau"],.ro a[href^="#/importer"]{display:none!important}
 .signoff{display:none}
 @media print{.signoff{display:block;margin-top:30px;text-align:right;font-size:13px;line-height:1.6;page-break-inside:avoid}.signoff .sg{height:64px}}
+.gh td{background:#fff3cd!important;font-weight:700;text-align:left!important}.dfr td{background:rgba(255,196,0,.20)}
 .cbar{position:sticky;bottom:10px;z-index:30;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;background:var(--card,#fff);border:1px solid var(--line,#c8d6ee);border-radius:14px;padding:10px 12px;box-shadow:0 8px 28px rgba(10,40,100,.22);margin-top:12px}
 .cgrp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.cbar select,.cbar input{width:auto;min-width:0;padding:6px 8px;font-size:13px}
 td.miss{background:rgba(255,196,0,.18)}tr.sel td{background:rgba(21,101,216,.10)}
@@ -485,6 +486,16 @@ function parseCSV(t) {
 }
 const csvCell = v => { v = String(v ?? ''); return /[;"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 const matchDivision = (name, list) => { const n = norm(name); return list.find(x => norm(x) === n) || name; };
+const LSK = ['liste', 'alpha', 'matricules', 'nu'];
+const lsOn = k => DB.agents.some(a => a.ls && a.ls.includes(k));
+const inList = (a, k, on) => !on || (a.ls && a.ls.includes(k));
+const nameKey = a => norm(a.nom + a.postnom + a.prenom);
+function dupGroups(by) {
+  const m = new Map(); DB.agents.forEach(a => { const k = by === 'mat' ? (isMat(a.matricule) ? norm(a.matricule) : '') : nameKey(a); if (k) (m.get(k) || m.set(k, []).get(k)).push(a); });
+  return [...m.values()].filter(g => g.length > 1 && !g.every(a => g.every(b => b === a || (a.nd || []).includes(b.id))));
+}
+const FV = (a, f) => (f === 'naissance' || f === 'engagement') ? fmtDate(a[f]) : (['salaire', 'prime', 'recense', 'controle'].includes(f) ? String(a[f] || '').toUpperCase() : (a[f] || ''));
+const SHOWN = { liste: ['naissance', 'engagement', 'acte', 'sexe', 'matricule', 'grade', 'fonction', 'direction', 'salaire', 'salaire_montant', 'prime', 'prime_montant', 'recense', 'observation'], alpha: ['matricule', 'grade'], matricules: ['matricule', 'grade'], nu: ['matricule', 'grade', 'controle'] };
 const agentKey = a => isMat(a.matricule) ? 'm:' + norm(a.matricule) : 'n:' + norm(a.nom + a.postnom + a.prenom + (a.naissance || ''));
 
 /* ---- Calculs utilisés par les onglets (dépendent de la base) ---- */
@@ -854,7 +865,7 @@ function audit(action, detail) {
 const lockInfo = () => { try { return JSON.parse(localStorage.getItem('dfl_lk') || '{"n":0,"until":0}'); } catch (e) { return { n: 0, until: 0 }; } };
 const lockSet = o => { try { localStorage.setItem('dfl_lk', JSON.stringify(o)); } catch (e) {} };
 
-const APP_VERSION = '4.0.2';
+const APP_VERSION = '4.1.0';
 let session = null, nextRoute = '', formPhoto = '', afterRoute = null, imp = null;
 const ui = { dir: '', q: '', div: '', sit: '', sort: 'hier', max: 100 };
 const seed = () => migrate({
@@ -935,7 +946,8 @@ function lastAgents() {
   return `<section class="card sec2" style="margin-top:16px"><h3>Derniers agents enregistrés</h3><div class="alist" style="margin-top:10px">${L.map(a => `<button class="arow" data-act="fiche" data-id="${a.id}" style="width:100%;min-width:0">${avatar(a)}<span class="an" style="min-width:0"><b>${esc(fullName(a))}</b><small>${esc(gradeCode(a.grade) || 'Grade non renseigné')}${a.created ? ' · ajouté le ' + new Date(a.created).toLocaleDateString('fr-FR') : ''}${isNew(a) && DB.agents.filter(isNew).length <= 30 ? ' <span class="nwb">NOUVEAU</span>' : ''}</small></span></button>`).join('')}</div><div class="acts" style="margin-top:12px"><a class="btn" href="#/liste" data-act="gonew">Voir toute la liste (les plus récents d’abord)</a></div></section>`;
 }
 function homeLists() {
-  const n = { alpha: DB.agents.length, matricules: DB.agents.filter(a => isMat(a.matricule)).length, nu: DB.agents.filter(a => !isMat(a.matricule)).length };
+  const cnt = k => { const on = lsOn(k); return DB.agents.filter(a => inList(a, k, on) && (k === 'alpha' || (k === 'matricules' ? isMat(a.matricule) : !isMat(a.matricule)))).length; };
+  const n = { alpha: cnt('alpha'), matricules: cnt('matricules'), nu: cnt('nu') };
   const d = { alpha: 'Tous les agents, par grade puis par ordre alphabétique', matricules: 'Agents ayant un numéro matricule', nu: 'Agents sans matricule, contrôlés ou non' };
   return `<div class="tiles sec2" style="margin-top:16px">${SDOCS.map(r => `<a class="tile" href="#/${r}"><span class="ic">${ico(SEGICO[r])}</span><div><b>${DOCTITLE[r]}</b><span>${n[r]} agent${n[r] > 1 ? 's' : ''} · ${d[r]}</span></div></a>`).join('')}${isRO() ? '' : `<a class="tile" href="#/completer"><span class="ic">${ico('users')}</span><div><b>Compléter et gérer les agents</b><span>${DB.agents.filter(a => !isoOK(a.naissance) || !a.sexe).length} fiche(s) à compléter · actions en lot, doublons</span></div></a>`}</div>`;
 }
@@ -968,7 +980,7 @@ function pSync() {
 const canPlace = () => !!session && ['owner', 'admin', 'cd'].includes(session.role);
 const LICENSE_TEXT = "LICENCE LOGICIELLE PROPRIÉTAIRE — TOUS DROITS RÉSERVÉS\n=======================================================\n\nLogiciel : « Gestion des agents DSFL » (application web, application Windows et application Android)\nAuteur et titulaire des droits : DSFL\nCopyright © 2026 DSFL. Tous droits réservés.\n\n1. PROPRIÉTÉ\n   Le logiciel, son code source (HTML, JavaScript, CSS, scripts de construction et de configuration),\n   ses icônes, sa conception, ses textes et sa documentation sont la propriété exclusive de l'auteur.\n   Aucun droit de propriété n'est cédé par la remise d'une copie du logiciel.\n\n2. UTILISATION AUTORISÉE\n   L'utilisation du logiciel n'est permise qu'aux personnes ou organisations autorisées par l'auteur,\n   par écrit, et uniquement dans les limites de cette autorisation.\n\n3. INTERDICTIONS\n   Sans autorisation écrite préalable de l'auteur, il est interdit de :\n   a) copier, reproduire, publier ou distribuer le logiciel ou une partie de son code source ;\n   b) modifier le logiciel, en créer des œuvres dérivées ou l'intégrer à un autre produit ;\n   c) vendre, louer, prêter, sous-licencier ou mettre le logiciel à la disposition de tiers ;\n   d) décompiler, désassembler, désobfusquer ou tenter d'extraire ou de reconstituer le code source ;\n   e) supprimer ou modifier les mentions de droits d'auteur, les en-têtes et la présente licence ;\n   f) contourner les protections, les droits d'accès ou les mécanismes de verrouillage du logiciel.\n\n4. DONNÉES\n   Les données saisies dans le logiciel (agents, listes, pièces jointes) restent la propriété de\n   l'organisation qui les a saisies. La présente licence ne porte que sur le logiciel.\n\n5. ABSENCE DE GARANTIE\n   Le logiciel est fourni « tel quel », sans garantie d'aucune sorte. L'auteur ne peut être tenu\n   responsable des pertes de données ou des dommages résultant de l'utilisation du logiciel.\n   Il est recommandé de faire des sauvegardes régulières.\n\n6. SANCTIONS\n   Toute utilisation non autorisée peut donner lieu à des poursuites civiles et pénales\n   conformément à la législation applicable en République démocratique du Congo.";
 const isRO = () => !!session && session.role === 'lecteur';
-const RO_ACTS = new Set(['close', 'exp', 'fiche', 'lbxclose', 'lbxdl', 'docview', 'lockout', 'logout', 'more', 'moreall', 'print', 'pdf', 'pw', 'gate', 'login', 'ownerlogin', 'unlock', 'openfolder', 'licence', 'tour', 'tournext', 'tourskip']);
+const RO_ACTS = new Set(['close', 'exp', 'fiche', 'lbxclose', 'lbxdl', 'docview', 'lockout', 'logout', 'more', 'moreall', 'print', 'pdf', 'pw', 'gate', 'login', 'ownerlogin', 'unlock', 'openfolder', 'licence', 'tour', 'tournext', 'tourskip', 'dupcancel']);
 const RO_FORMS = new Set(['gate', 'login', 'ownerlogin', 'pw', 'unlock']);
 const isOwner = () => !!session && session.role === 'owner';
 const isAdm = () => !!session && ['owner', 'admin'].includes(session.role);
@@ -1258,8 +1270,8 @@ function retraites() {
 function quality() {
   const grp = f => { const m = new Map(); DB.agents.forEach(a => { const k = f(a); if (k) (m.get(k) || m.set(k, []).get(k)).push(a); }); return [...m.values()].filter(v => v.length > 1).flat(); };
   return [
-    { k: 'dupmat', t: 'Matricules en double', d: 'Plusieurs agents portent le même numéro matricule.', L: grp(a => isMat(a.matricule) ? norm(a.matricule) : '') },
-    { k: 'dup', t: 'Noms en double', d: 'Même nom, postnom et prénom : doublon possible (ou homonymes).', L: grp(a => norm(a.nom + a.postnom + a.prenom)) },
+    { k: 'dupmat', t: 'Matricules en double', d: 'Plusieurs agents portent le même numéro matricule.', L: dupGroups('mat').flat() },
+    { k: 'dup', t: 'Noms en double', d: 'Même nom, postnom et prénom : doublon possible (ou homonymes).', L: dupGroups('name').flat() },
     { t: 'Matricule mal formé', d: 'Le matricule contient des lettres ou des caractères inattendus.', L: DB.agents.filter(a => isMat(a.matricule) && /[^\d.\s]/.test(a.matricule)) },
     { k: 'naissance', t: 'Date de naissance manquante ou invalide', d: 'Nécessaire pour l’âge et la retraite.', L: DB.agents.filter(a => !isoOK(a.naissance) || age(a.naissance) == null) },
     { k: 'sexe', t: 'Sexe non renseigné', d: '', L: DB.agents.filter(a => !a.sexe) },
@@ -1296,7 +1308,7 @@ function pStats() {
     <details ${R.an.length ? 'open' : ''}><summary><b>${R.an.length}</b> agent(s) l’atteignent d’ici la fin de ${new Date().getFullYear()}</summary>${rlist(R.an, 'Aucun départ prévu cette année.')}</details>
     <details><summary><b>${R.suiv.length}</b> agent(s) l’atteignent en ${new Date().getFullYear() + 1}</summary>${rlist(R.suiv, 'Aucun départ prévu l’an prochain.')}</details></section>
   <section class="card sec2"><h3>Contrôle qualité des données</h3><p class="sub" style="margin:6px 0 10px">Anomalies à corriger pour fiabiliser les listes officielles.</p>
-    ${Q.map(q => `<details><summary>${q.L.length ? `<span class="badge warn">${q.L.length}</span>` : '<span class="badge ok">0</span>'} ${esc(q.t)}</summary>${q.d ? `<p class="muted" style="font-size:13px;margin:4px 0">${esc(q.d)}</p>` : ''}${q.k && q.k !== 'dupmat' && q.L.length && !isRO() ? `<button class="btn sm primary" data-act="gocomp" data-m="${q.k}" style="margin:4px 0 8px">Corriger dans « Compléter et gérer »</button>` : ''}${q.L.length ? statTable(q.L, false) : '<p class="muted" style="font-size:13px">Rien à signaler.</p>'}</details>`).join('')}</section>`;
+    ${Q.map(q => `<details><summary>${q.L.length ? `<span class="badge warn">${q.L.length}</span>` : '<span class="badge ok">0</span>'} ${esc(q.t)}</summary>${q.d ? `<p class="muted" style="font-size:13px;margin:4px 0">${esc(q.d)}</p>` : ''}${q.k && q.L.length && !isRO() ? `<button class="btn sm primary" data-act="gocomp" data-m="${q.k}" style="margin:4px 0 8px">Corriger dans « Compléter et gérer »</button>` : ''}${q.L.length ? statTable(q.L, false) : '<p class="muted" style="font-size:13px">Rien à signaler.</p>'}</details>`).join('')}</section>`;
 }
 
 /* ================= Corbeille ================= */
@@ -1318,17 +1330,29 @@ function trashSection() {
 }
 function logHisto(a, type, detail, date) { a.histo = a.histo || []; a.histo.push({ id: uid(), date: date || today(), type, detail, ref: '', auto: true, by: session ? session.username : '', ts: Date.now() }); }
 
+function openDup(ids) {
+  const L = DB.agents.filter(a => ids.includes(a.id)); if (L.length < 2) return toast('Cochez au moins 2 fiches', true);
+  const keys = ['naissance', 'sexe', 'grade', 'fonction', 'division', 'bureau', 'diplome', 'etat_civil', 'photo', 'engagement', 'acte', 'observation'];
+  const score = a => keys.filter(k => a[k]).length * 2 + (isMat(a.matricule) ? 6 : 0) + (a.docs || []).length + (a.histo || []).length * 0.1 + (a.updated || 0) / 1e14, best = L.slice().sort((x, y) => score(y) - score(x))[0];
+  ui.dm = L.map(a => a.id);
+  const R = [['Nom complet', a => fullName(a)], ['Matricule', a => isMat(a.matricule) ? a.matricule : 'N.U'], ['Date de naissance', a => fmtDate(a.naissance)], ['Sexe', a => a.sexe], ['Grade', a => gradeAbbr(a.grade)], ['Fonction', a => a.fonction], ['Direction', a => a.direction], ['Division', a => a.division], ['Bureau', a => a.bureau], ['Situation', a => a.situation], ['Diplôme', a => a.diplome], ['État civil', a => a.etat_civil], ['Événements d’historique', a => (a.histo || []).length || ''], ['Pièces jointes', a => (a.docs || []).length || '']];
+  const rows = R.map(([l, f]) => { const v = L.map(f), diff = new Set(v.map(x => String(x ?? ''))).size > 1; return `<tr${diff ? ' class="dfr"' : ''}><td class="l"><b>${l}</b></td>${v.map(x => `<td class="l">${esc(x ?? '') || '<span class="muted">—</span>'}</td>`).join('')}</tr>`; }).join('');
+  openModal(`<div><h3 style="margin:0 0 6px">Comparer ces ${L.length} fiches</h3><p class="sub" style="margin:0 0 10px">Les lignes en jaune sont différentes. Vérifiez, puis décidez : s’il s’agit de la même personne, choisissez la fiche à conserver ; sinon indiquez que ce ne sont pas des doublons. Rien n’est modifié avant votre choix.</p>
+    <div class="tw" style="max-height:48vh"><table class="tbl"><thead><tr><th></th>${L.map(a => `<th><label style="cursor:pointer;color:#fff"><input type="radio" name="dmaster" value="${a.id}" ${a === best ? 'checked' : ''}> Conserver celle-ci</label></th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted" style="font-size:12.5px;margin:8px 0">En cas de fusion : la fiche conservée reçoit les informations manquantes, l’historique et les pièces jointes des autres. Les autres fiches vont à la corbeille (30 jours) et les valeurs différentes sont notées dans l’historique.</p>
+    <div class="acts" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-act="dupcancel">Annuler</button><button class="btn" data-act="dupnot">Ce ne sont pas des doublons</button><button class="btn primary" data-act="dupmerge">Fusionner ces fiches</button></div></div>`);
+}
+
 /* ================= Compléter et gérer ================= */
 const CSORT = { nom: a => norm(a.nom + ' ' + a.postnom + ' ' + a.prenom), matricule: a => isMat(a.matricule) ? String(a.matricule).replace(/\D/g, '').padStart(9, '0') : '~', grade: a => String(gradeRank(a.grade)).padStart(5, '0'), naissance: a => isoOK(a.naissance) ? a.naissance : '~', sexe: a => a.sexe || '~', division: a => a.division || '~', situation: a => a.situation || '~' };
-const nameKey = a => norm(a.nom + a.postnom + a.prenom);
 function completerList() {
   const q = norm(ui.cq || ''), miss = ui.cmiss || '';
   let dup = null;
-  if (miss === 'dup') { const c = new Map(); DB.agents.forEach(a => { const k = nameKey(a); c.set(k, (c.get(k) || 0) + 1); }); dup = new Set([...c].filter(([, n]) => n > 1).map(([k]) => k)); }
+  if (miss === 'dup' || miss === 'dupmat') dup = new Set(dupGroups(miss === 'dup' ? 'name' : 'mat').flat().map(a => a.id));
   const L = DB.agents.filter(a => (!q || norm([a.nom, a.postnom, a.prenom, a.matricule, a.fonction].join(' ')).includes(q))
     && (!ui.cdiv || (ui.cdiv === '-' ? !a.division : a.division === ui.cdiv)) && (!ui.csit || (ui.csit === '-' ? !a.situation : a.situation === ui.csit)) && (!ui.cgrade || canonGrade(a.grade) === ui.cgrade)
-    && (!miss || (miss === 'naissance' ? !isoOK(a.naissance) : miss === 'sexe' ? !a.sexe : miss === 'division' ? !a.division : miss === 'any' ? (!isoOK(a.naissance) || !a.sexe) : dup.has(nameKey(a)))));
-  const sk = ui.csort ? ui.csort.k : (miss === 'dup' ? 'nom' : 'grade'), d = ui.csort ? ui.csort.d : 1, f = CSORT[sk];
+    && (!miss || (miss === 'naissance' ? !isoOK(a.naissance) : miss === 'sexe' ? !a.sexe : miss === 'division' ? !a.division : miss === 'any' ? (!isoOK(a.naissance) || !a.sexe) : dup.has(a.id))));
+  const gm = miss === 'dup' || miss === 'dupmat', sk = gm ? (miss === 'dup' ? 'nom' : 'matricule') : ui.csort ? ui.csort.k : 'grade', d = !gm && ui.csort ? ui.csort.d : 1, f = CSORT[sk];
   const K = L.map(a => [f(a), CSORT.nom(a), a]);
   K.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0) * d || (x[1] < y[1] ? -1 : x[1] > y[1] ? 1 : 0));
   return K.map(k => k[2]);
@@ -1341,7 +1365,7 @@ function pCompleter() {
   return `<header class="ph"><div><h2>Compléter et gérer les agents</h2><p class="sub">Saisissez rapidement les informations manquantes, triez, filtrez et appliquez une action à plusieurs agents à la fois.</p></div></header>
   <div id="cmeter"></div>
   <div class="tools"><input data-cq="cq" type="search" class="wide" placeholder="Rechercher un agent…" value="${esc(ui.cq || '')}" aria-label="Rechercher">
-    ${sel('cmiss', o('', 'Tous les agents', ui.cmiss) + o('any', 'Naissance ou sexe manquant', ui.cmiss) + o('naissance', 'Sans date de naissance', ui.cmiss) + o('sexe', 'Sans sexe', ui.cmiss) + o('division', 'Sans division', ui.cmiss) + o('dup', 'Doublons de nom', ui.cmiss))}
+    ${sel('cmiss', o('', 'Tous les agents', ui.cmiss) + o('any', 'Naissance ou sexe manquant', ui.cmiss) + o('naissance', 'Sans date de naissance', ui.cmiss) + o('sexe', 'Sans sexe', ui.cmiss) + o('division', 'Sans division', ui.cmiss) + o('dup', 'Doublons de nom', ui.cmiss) + o('dupmat', 'Matricules en double', ui.cmiss))}
     ${sel('cdiv', o('', 'Toutes les divisions', ui.cdiv) + o('-', 'Sans division', ui.cdiv) + divs)}
     ${sel('cgrade', o('', 'Tous les grades', ui.cgrade) + GRADES.map(g => o(g.l, g.a || g.l, ui.cgrade)).join(''))}
     ${sel('csit', o('', 'Toutes les situations', ui.csit) + SITU.map(x => o(x, x, ui.csit)).join(''))}</div>
@@ -1358,7 +1382,9 @@ function renderCompleter() {
   const L = completerList(), shown = L.slice(0, ui.cmax), place = canPlace();
   const th = (k, l) => `<th class="sortable" data-act="csort" data-k="${k}">${l}${ui.csort && ui.csort.k === k ? (ui.csort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
   const allOn = shown.length && shown.every(a => ui.sel.has(a.id));
-  const rows = shown.map(a => `<tr${ui.sel.has(a.id) ? ' class="sel"' : ''}><td class="c"><input type="checkbox" data-sel="${a.id}" ${ui.sel.has(a.id) ? 'checked' : ''} aria-label="Sélectionner ${esc(fullName(a))}"></td>
+  const gm = ui.cmiss === 'dup' || ui.cmiss === 'dupmat', gk = a => ui.cmiss === 'dup' ? nameKey(a) : norm(a.matricule); let prevG = null, gn = 0;
+  const gcount = new Map(); if (gm) shown.forEach(a => gcount.set(gk(a), (gcount.get(gk(a)) || 0) + 1));
+  const rows = shown.map(a => `${gm && gk(a) !== prevG ? (prevG = gk(a), `<tr class="gh"><td colspan="8">Groupe ${++gn} · ${gcount.get(gk(a))} fiches <button class="btn sm primary" data-act="dupreview" data-ids="${shown.filter(z => gk(z) === gk(a)).map(z => z.id).join(',')}">Comparer et décider</button></td></tr>`) : ''}<tr${ui.sel.has(a.id) ? ' class="sel"' : ''}><td class="c"><input type="checkbox" data-sel="${a.id}" ${ui.sel.has(a.id) ? 'checked' : ''} aria-label="Sélectionner ${esc(fullName(a))}"></td>
     <td class="l"><span data-act="fiche" data-id="${a.id}" style="cursor:pointer;font-weight:700">${esc(fullName(a))}</span></td><td class="c">${esc(isMat(a.matricule) ? a.matricule : 'N.U')}</td><td class="c">${esc(gradeAbbr(a.grade))}</td>
     <td class="c${isoOK(a.naissance) ? '' : ' miss'}"><input type="date" data-ce="naissance" data-id="${a.id}" value="${isoOK(a.naissance) ? esc(a.naissance) : ''}" aria-label="Date de naissance"></td>
     <td class="c${a.sexe ? '' : ' miss'}"><select data-ce="sexe" data-id="${a.id}" aria-label="Sexe"><option value=""></option><option value="M" ${a.sexe === 'M' ? 'selected' : ''}>M</option><option value="F" ${a.sexe === 'F' ? 'selected' : ''}>F</option></select></td>
@@ -1376,7 +1402,7 @@ function renderCbar() {
     ${place ? `<div class="cgrp"><select data-cb="div" aria-label="Division">${divOptions('', b.div)}</select><select data-cb="bur" aria-label="Bureau">${bureauOptions(b.div, b.bur)}</select><button class="btn sm primary" data-act="bulkplace">Placer</button></div>` : ''}
     <div class="cgrp"><select data-cb="sit" aria-label="Situation"><option value="">Situation…</option>${SITU.map(x => `<option ${b.sit === x ? 'selected' : ''}>${x}</option>`).join('')}</select><input type="date" data-cb="sitd" value="${esc(b.sitd || '')}" aria-label="Date d’effet"><button class="btn sm primary" data-act="bulksit">Appliquer</button></div>
     ${place ? `<div class="cgrp"><select data-cb="grade" aria-label="Grade"><option value="">Grade…</option>${GRADES.map(g => `<option ${b.grade === g.l ? 'selected' : ''}>${esc(g.l)}</option>`).join('')}</select><button class="btn sm primary" data-act="bulkgrade">Appliquer</button></div>` : ''}
-    <div class="cgrp">${place && n > 1 ? '<button class="btn sm" data-act="bulkmerge">Fusionner</button>' : ''}<button class="btn sm danger" data-act="bulkdel">Supprimer</button></div></div>`;
+    <div class="cgrp">${n > 1 ? '<button class="btn sm" data-act="bulkmerge">Comparer / fusionner</button>' : ''}<button class="btn sm danger" data-act="bulkdel">Supprimer</button></div></div>`;
 }
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset; if (!d || isRO()) return;
@@ -1399,7 +1425,7 @@ const HELP = [
   ['Démarrer', `<p>Sur un nouvel appareil, le propriétaire ouvre d’abord l’application avec son mot de passe. Chaque utilisateur se connecte ensuite avec son identifiant et son mot de passe (Adm1, Adm2, Adm3 ou compte Lecteur). À la première connexion, il choisit son propre mot de passe.</p><p>Une fois connecté, vous restez connecté, même si vous fermez l’application. Le bouton de déconnexion se trouve en haut à droite (ou en bas du menu sur ordinateur).</p>`],
   ['Se déplacer dans l’application', `<p><b>Sur téléphone</b> : la barre du bas donne accès à Accueil, Formulaire, Liste déclarative, Mise en place, Cadre organique et Administration. Les autres listes (Ordre alphabétique, Matriculés, N.U contrôlés) se trouvent dans la barre d’onglets en haut des pages de documents, qui défile sur le côté.</p><p><b>Sur ordinateur</b> : tout est dans le menu de gauche. Le « ? » en haut ouvre cette aide.</p>`],
   ['Enregistrer un agent', `<p>Ouvrez <b>Formulaire</b>, remplissez les rubriques (nom, postnom, prénom, sexe, date de naissance, grade, matricule…) puis enregistrez. Pour un agent sans matricule, laissez « N.U ». Une photo peut être ajoutée. L’agent apparaît tout de suite dans les listes, marqué « NOUVEAU ».</p><p>Pour modifier : ouvrez la fiche (touchez le nom dans une liste) puis « Modifier ».</p>`],
-  ['Importer des fichiers Excel, Word ou CSV', `<p>Dans <b>Administration → Importer un fichier</b> (ou le bouton « Importer » d’une liste), choisissez le type de document : liste déclarative, ordre alphabétique, matriculés, N.U contrôlés, mise en place ou cadre organique. Vérifiez l’aperçu et les colonnes reconnues, puis validez.</p><ul><li>Formats lus : <b>.xlsx</b>, <b>.docx</b>, .csv. Les anciens <b>.xls</b> et <b>.doc</b> doivent d’abord être ouverts dans Excel ou Word puis enregistrés en .xlsx / .docx.</li><li>Un agent déjà présent est <b>mis à jour</b> (pas de doublon), y compris quand un fichier apporte un matricule ou une date de naissance qui manquait.</li><li>Pour compléter la base : importez un fichier qui contient le nom et les colonnes « Date de naissance » et « Sexe ».</li><li>Une copie automatique est faite avant chaque import.</li></ul>`],
+  ['Importer des fichiers Excel, Word ou CSV', `<p>Dans <b>Administration → Importer un fichier</b> (ou le bouton « Importer » d’une liste), choisissez le type de document : liste déclarative, ordre alphabétique, matriculés, N.U contrôlés, mise en place ou cadre organique. Vérifiez l’aperçu et les colonnes reconnues, puis validez.</p><ul><li>Formats lus : <b>.xlsx</b>, <b>.docx</b>, .csv. Les anciens <b>.xls</b> et <b>.doc</b> doivent d’abord être ouverts dans Excel ou Word puis enregistrés en .xlsx / .docx.</li><li>Un agent déjà présent (même matricule, ou même nom et même date de naissance) est <b>mis à jour</b>. Les homonymes douteux ne sont <b>jamais fusionnés automatiquement</b> : l’application les signale (« doublons possibles ») et vous comparez les fiches pour décider.</li><li>Chaque liste affiche <b>seulement les agents du fichier importé</b> (plus ceux ajoutés par formulaire) : l’effectif correspond au fichier.</li><li>Les colonnes du fichier qui n’existent pas dans le tableau (diplôme, téléphone…) sont proposées et ajoutées au tableau et à l’export.</li><li>Pour compléter la base : importez un fichier qui contient le nom et les colonnes « Date de naissance » et « Sexe ».</li><li>Une copie automatique est faite avant chaque import.</li></ul>`],
   ['Les listes et la mise en place', `<p>Chaque liste est un tableau comme dans Excel, avec l’en-tête officiel. Vous pouvez la chercher, la filtrer, l’<b>exporter en Excel</b>, l’<b>imprimer</b> ou (sur ordinateur) l’<b>enregistrer en PDF</b> avec la date, la signature et les numéros de page.</p><p>Adm1 et Adm2 peuvent « Modifier le tableau » : renommer les en-têtes, ajouter ou supprimer des colonnes, et supprimer le fichier importé. La <b>Mise en place</b> classe les agents par division et bureau ; le <b>Cadre organique</b> compare les postes prévus et les agents en place.</p>`],
   ['Compléter et gérer plusieurs agents à la fois', `<p>La page <b>Compléter et gérer</b> sert à :</p><ul><li><b>saisir vite</b> les dates de naissance, le sexe et la division directement dans le tableau (les cases jaunes sont les informations manquantes) ;</li><li><b>filtrer</b> par division, grade, situation ou information manquante, et <b>trier</b> en touchant un en-tête de colonne ;</li><li><b>cocher plusieurs agents</b> puis les placer dans une division/bureau, changer leur situation (congé, mission…) ou leur grade, ou les supprimer ;</li><li><b>fusionner les doublons</b> : filtrez « Doublons de nom », cochez les fiches de la même personne, puis « Fusionner ». La fiche la plus complète est gardée et reçoit les informations des autres.</li></ul><p>Le placement et le changement de grade sont réservés à Adm1, Adm2 et au propriétaire. Chaque changement est inscrit dans l’historique de carrière de l’agent.</p>`],
   ['La fiche d’un agent', `<p>La fiche montre toutes les informations, l’<b>historique de carrière</b> (rempli automatiquement quand le grade, la fonction, la division ou la situation changent, et complété à la main : promotion, mutation, sanction, formation…) et les <b>pièces jointes</b> (photo ou PDF jusqu’à 4 Mo : arrêté, acte de naissance, diplôme…). Les pièces jointes restent sur l’appareil : exportez-les depuis « Base de données » pour les conserver.</p>`],
@@ -1546,7 +1572,8 @@ const LISTE_HEAD = ['N°', 'Noms, post-noms, prénoms', 'Date de naissance', 'Da
 const listeCells = (a, i) => [i + 1, fullName(a), fmtDate(a.naissance), fmtDate(a.engagement), a.acte, a.sexe, a.matricule, gradeCode(a.grade), a.fonction, a.direction, (a.salaire || '').toUpperCase(), a.salaire_montant, (a.prime || '').toUpperCase(), a.prime_montant, (a.recense || '').toUpperCase(), a.observation];
 function listeAgents() {
   const q = norm($('#tq') ? $('#tq').value : ''), v = $('#tDiv') ? $('#tDiv').value : '', s = $('#tSit') ? $('#tSit').value : '', sort = $('#tSort') ? $('#tSort').value : 'hier';
-  return sortAgents(DB.agents.filter(a => (!ui.dir || a.direction === ui.dir) && (!v || a.division === v) && (!s || a.situation === s) &&
+  const on = lsOn('liste');
+  return sortAgents(DB.agents.filter(a => inList(a, 'liste', on) && (!ui.dir || a.direction === ui.dir) && (!v || a.division === v) && (!s || a.situation === s) &&
     (!q || norm([a.nom, a.postnom, a.prenom, a.matricule, a.fonction, a.grade, a.acte, a.division].join(' ')).includes(q))), sort);
 }
 function renderMise() {
@@ -1624,10 +1651,10 @@ const lcfgW = () => { const o = DB.org; if (!o.lcfg) o.lcfg = {}; const c = o.lc
 function listeCols() {
   const c = (DB.org && DB.org.lcfg) || {}, hd = c.heads || {}, hid = c.hidden || [], cols = [];
   LISTE_HEAD.forEach((h, k) => { if (!hid.includes(k)) cols.push({ k, label: hd[k] || h }); });
-  (c.extra || []).forEach(x => cols.push({ k: x.id, label: x.label, extra: true }));
+  (c.extra || []).forEach(x => cols.push({ k: x.id, label: x.label, extra: true, f: x.f }));
   return cols;
 }
-const colVals = (cols, a, i) => { const c = listeCells(a, i); return cols.map(o => o.extra ? ((a.x || {})[o.k] || '') : c[o.k]); };
+const colVals = (cols, a, i) => { const c = listeCells(a, i); return cols.map(o => o.extra ? (o.f ? FV(a, o.f) : ((a.x || {})[o.k] || '')) : c[o.k]); };
 const isNew = a => Date.now() - (a.created || 0) < 864e5;
 function renderListe() {
   const L = listeAgents(), NW = DB.agents.filter(isNew).length <= 30, m = L.filter(a => a.sexe === 'M').length, f = L.filter(a => a.sexe === 'F').length, ed = !!ui.edit;
@@ -1636,7 +1663,7 @@ function renderListe() {
   const cl = (o, p) => p === 0 ? 's1 c' : p === 1 ? 's2 l' : ctr.has(o.k) ? 'c' : 'l';
   const th = (o, p) => `<th class="${p === 0 ? 's1' : p === 1 ? 's2' : ''}">${ed ? `<input ${o.extra ? 'data-lx' : 'data-lh'}="${o.k}" value="${esc(o.label)}" style="min-width:90px" aria-label="En-tête">${p > 1 ? `<button class="btn sm danger" data-act="lcoldel" data-k="${o.k}" aria-label="Supprimer la colonne" title="Supprimer la colonne">×</button>` : ''}` : esc(o.label)}</th>`;
   const td = (o, p, a, v) => {
-    if (ed && o.extra) return `<td class="l"><input data-cx="${o.k}" data-id="${a.id}" value="${esc(v)}" aria-label="${esc(o.label)}"></td>`;
+    if (ed && o.extra) return `<td class="l"><input ${o.f ? `data-cf="${o.f}"` : `data-cx="${o.k}"`} data-id="${a.id}" value="${esc(o.f ? (a[o.f] || '') : v)}" aria-label="${esc(o.label)}"></td>`;
     if (ed && LF[o.k]) return `<td class="${cl(o, p)}"><input data-cf="${LF[o.k]}" data-id="${a.id}" value="${esc(a[LF[o.k]] || '')}" aria-label="${esc(o.label)}"></td>`;
     return `<td class="${cl(o, p)}">${esc(v)}${p === 1 && NW && isNew(a) ? '<span class="nwb">NOUVEAU</span>' : ''}</td>`;
   };
@@ -1644,7 +1671,7 @@ function renderListe() {
     <tr>${cols.map(th).join('')}</tr></thead><tbody>
     ${L.slice(0, ui.max).map((a, i) => { const v = colVals(cols, a, i); return `<tr ${NW && isNew(a) ? 'class="nw" ' : ''}${ed ? '' : `data-act="fiche" data-id="${a.id}"`}>${cols.map((o, p) => td(o, p, a, v[p]) + (p === 1 && NW && isNew(a) ? '' : '')).join('')}</tr>`; }).join('')}</tbody>
     <tfoot><tr><td class="s1"></td><td class="s2 l">Effectif : ${L.length}</td><td colspan="${Math.max(1, n - 2)}" class="l">Hommes : ${m} · Femmes : ${f}</td></tr></tfoot></table></div>
-    ${L.length > ui.max ? `<div class="acts noprint" style="justify-content:center;margin:14px 0"><span class="muted" style="align-self:center">${Math.min(ui.max, L.length)} sur ${L.length} agents affichés</span><button class="btn" data-act="more">Afficher 100 de plus</button><button class="btn" data-act="moreall">Tout afficher</button></div>` : ''}`;
+    ${L.length > ui.max ? `<div class="acts noprint" style="justify-content:center;margin:14px 0"><span class="muted" style="align-self:center">${Math.min(ui.max, L.length)} sur ${L.length} agents affichés</span><button class="btn" data-act="more">Afficher 100 de plus</button><button class="btn" data-act="moreall">Tout afficher</button></div>` : ''}${othersNote('liste')}`;
 }
 const gradeAbbr = g => { const f = GRADES.find(x => x.l === canonGrade(g)); return f ? (f.a || f.l) : String(g || ''); };
 const SBASE = ['N°', 'NOMS, POSTNOMS ET PRÉNOMS', 'MATR', 'GRADE', 'CONTRÔLE OUI/NON'];
@@ -1654,13 +1681,14 @@ function sCols(kind) {
   const c = (DB.org && DB.org.dcfg && DB.org.dcfg[kind]) || {}, hd = c.heads || {}, hid = c.hidden || [], cols = [];
   const n = kind === 'nu' ? 5 : 4;
   for (let k = 0; k < n; k++) if (!hid.includes(k)) cols.push({ k, label: hd[k] || SBASE[k] });
-  (c.extra || []).forEach(x => cols.push({ k: x.id, label: x.label, extra: true }));
+  (c.extra || []).forEach(x => cols.push({ k: x.id, label: x.label, extra: true, f: x.f }));
   return cols;
 }
-const sVals = (cols, a, i, kind) => cols.map(o => o.extra ? ((a.x || {})[o.k] || '') : [i + 1, fullName(a), isMat(a.matricule) ? a.matricule : 'N.U', gradeAbbr(a.grade), (a.controle || '').toUpperCase()][o.k]);
+const sVals = (cols, a, i, kind) => cols.map(o => o.extra ? (o.f ? FV(a, o.f) : ((a.x || {})[o.k] || '')) : [i + 1, fullName(a), isMat(a.matricule) ? a.matricule : 'N.U', gradeAbbr(a.grade), (a.controle || '').toUpperCase()][o.k]);
 function simpleAgents(kind) {
   const q = norm($('#tq') ? $('#tq').value : ''), sort = $('#tSort') ? $('#tSort').value : 'ga', ct = $('#tCtl') ? $('#tCtl').value : '';
-  return sortAgents(DB.agents.filter(a => (!ui.dir || a.direction === ui.dir) &&
+  const on = lsOn(kind);
+  return sortAgents(DB.agents.filter(a => inList(a, kind, on) && (!ui.dir || a.direction === ui.dir) &&
     (kind === 'alpha' || (kind === 'matricules' ? isMat(a.matricule) : !isMat(a.matricule))) &&
     (kind !== 'nu' || !ct || (ct === '-' ? !a.controle : a.controle === ct)) &&
     (!q || norm([a.nom, a.postnom, a.prenom, a.matricule, a.grade, a.fonction].join(' ')).includes(q))), sort);
@@ -1674,7 +1702,7 @@ function renderSimple(kind) {
   const th = (o, p) => `<th class="${p === 0 ? 's1' : p === 1 ? 's2' : ''}">${ed ? `<input ${o.extra ? 'data-dx' : 'data-dh'}="${kind}|${o.k}" value="${esc(o.label)}" style="min-width:90px" aria-label="En-tête">${p > 1 ? `<button class="btn sm danger" data-act="dcoldel" data-kind="${kind}" data-k="${o.k}" aria-label="Supprimer la colonne" title="Supprimer la colonne">×</button>` : ''}` : esc(o.label)}</th>`;
   const NW = DB.agents.filter(isNew).length <= 30;
   const td = (o, p, a, v) => {
-    if (ed && o.extra) return `<td class="l"><input data-cx="${o.k}" data-id="${a.id}" value="${esc(v)}" aria-label="${esc(o.label)}"></td>`;
+    if (ed && o.extra) return `<td class="l"><input ${o.f ? `data-cf="${o.f}"` : `data-cx="${o.k}"`} data-id="${a.id}" value="${esc(o.f ? (a[o.f] || '') : v)}" aria-label="${esc(o.label)}"></td>`;
     if (ed && o.k === 2) return `<td class="c"><input data-cf="matricule" data-id="${a.id}" value="${esc(isMat(a.matricule) ? a.matricule : '')}" placeholder="N.U" aria-label="Matricule"></td>`;
     if (ed && o.k === 3) return `<td class="c"><input data-cf="grade" data-id="${a.id}" value="${esc(gradeAbbr(a.grade))}" aria-label="Grade"></td>`;
     if (ed && o.k === 4) return `<td class="c"><select data-cf="controle" data-id="${a.id}" aria-label="Contrôle"><option value=""></option><option value="Oui" ${a.controle === 'Oui' ? 'selected' : ''}>OUI</option><option value="Non" ${a.controle === 'Non' ? 'selected' : ''}>NON</option></select></td>`;
@@ -1686,7 +1714,11 @@ function renderSimple(kind) {
     <tr>${cols.map(th).join('')}</tr></thead><tbody>
     ${L.slice(0, ui.max).map((a, i) => { const v = sVals(cols, a, i, kind); return `<tr ${NW && isNew(a) ? 'class="nw" ' : ''}${ed ? '' : `data-act="fiche" data-id="${a.id}"`}>${cols.map((o, p) => td(o, p, a, v[p])).join('')}</tr>`; }).join('')}</tbody>
     <tfoot><tr><td class="s1"></td><td class="s2 l" colspan="${Math.max(1, n - 1)}">${foot}</td></tr></tfoot></table></div>
-    ${L.length > ui.max ? `<div class="acts noprint" style="justify-content:center;margin:14px 0"><span class="muted" style="align-self:center">${Math.min(ui.max, L.length)} sur ${L.length} agents affichés</span><button class="btn" data-act="more">Afficher 100 de plus</button><button class="btn" data-act="moreall">Tout afficher</button></div>` : ''}`;
+    ${L.length > ui.max ? `<div class="acts noprint" style="justify-content:center;margin:14px 0"><span class="muted" style="align-self:center">${Math.min(ui.max, L.length)} sur ${L.length} agents affichés</span><button class="btn" data-act="more">Afficher 100 de plus</button><button class="btn" data-act="moreall">Tout afficher</button></div>` : ''}${othersNote(kind)}`;
+}
+function othersNote(k) {
+  if (!lsOn(k)) return ''; const on = DB.agents.filter(a => a.ls && a.ls.includes(k)).length, out = DB.agents.length - on;
+  return out > 0 && !isRO() ? `<p class="muted noprint" style="font-size:13px;margin:10px 0">Cette liste contient les <b>${on}</b> agents du fichier importé. ${out} autre(s) agent(s) enregistré(s) (autres listes) n’en font pas partie. <button class="linkbtn" data-act="lsall" data-k="${k}">Les ajouter tous à cette liste</button></p>` : '';
 }
 const renderDoc = kind => { (SDOCS.includes(kind) ? () => renderSimple(kind) : { 'mise-en-place': renderMise, cadre: renderCadre, liste: renderListe }[kind])(); docBar(kind); };
 function docBar(kind) {
@@ -1702,6 +1734,7 @@ function docBar(kind) {
     if (ui.edit && kind === 'liste') h += '<button class="btn sm" data-act="lcoladd">+ Ajouter une colonne</button><button class="btn sm" data-act="lcolreset">Rétablir les colonnes d’origine</button>';
     if (ui.edit && kind === 'cadre') h += '<button class="btn sm" data-act="hdreset">Rétablir les en-têtes d’origine</button>';
   }
+  if (!isRO()) { const g = dupGroups('name').length; if (g) h += `<button class="btn sm" data-act="gocomp" data-m="dup" style="border-color:#e0a800">${ico('alert', 14)} ${g} doublon${g > 1 ? 's' : ''} possible${g > 1 ? 's' : ''} : vérifier</button>`; }
   if (ed) h += `<button class="btn sm danger" data-act="delimp" data-k="${kind}">Supprimer le fichier importé</button>`;
   e.innerHTML = h;
 }
@@ -1722,24 +1755,41 @@ function pImport(arg) {
   <div id="impPreview" style="margin-top:14px"></div>`;
 }
 function colLabel(t, ci) { const h = String((t.aoa[t.hi] || [])[ci] ?? '').trim(); return `${ci + 1}. ${h || '(vide)'}`.slice(0, 48); }
+function unmappedCols(t, mode) {
+  if (mode !== 'agents') return [];
+  const used = new Set(Object.values(t.map || {})), off = t.keepOff || new Set(), out = [];
+  (t.aoa[t.hi] || []).forEach((c, ci) => { const h = String(c ?? '').replace(/\s+/g, ' ').trim(); if (!h || used.has(ci) || /^(n|no|num|numero|nr|id|ordre)$/.test(norm(h))) return; out.push({ ci, label: h, on: !off.has(ci) }); });
+  return out;
+}
 function buildImport() {
-  const mode = imp.mode, res = { items: [], skipped: 0, tables: [] };
+  const mode = imp.mode, res = { items: [], skipped: 0, tables: [], link: {}, xcols: new Set() }, kind = imp.src || 'liste';
   imp.tables.forEach(t => {
     const opt = { dir: imp.dir, sheetAsDiv: imp.sheetAsDiv }, keys = mode === 'agents' ? AKEYS : CKEYS; let n = 0;
     if (t.map && Object.keys(t.map).length) t.aoa.slice(t.hi + 1).forEach(r => {
       if (!r.some(c => String(c ?? '').trim() !== '') || isTotalRow(r) || looksLikeHeader(r, keys)) return;
       const x = mode === 'agents' ? rowToAgent(r, t.map, opt, t.name) : rowToPost(r, t.map, opt, t.name);
+      if (x && mode === 'agents') { const xs = {}; unmappedCols(t, mode).forEach(u => { if (!u.on) return; res.xcols.add(u.label); const v = String(r[u.ci] ?? '').replace(/\s+/g, ' ').trim(); if (v) xs[u.label] = v; }); if (Object.keys(xs).length) x._xs = xs; }
       if (x) { res.items.push(x); n++; } else res.skipped++;
     });
+    if (mode === 'agents') Object.entries(t.map || {}).forEach(([f, ci]) => { if (['noms', 'nom', 'postnom', 'prenom'].includes(f) || SHOWN[kind].includes(f) || res.link[f]) return; res.link[f] = String((t.aoa[t.hi] || [])[ci] ?? '').replace(/\s+/g, ' ').trim() || (FIELDS.find(z => z[0] === f) || [f, f])[1].split(' (')[0]; });
     res.tables.push(n);
   });
   return res;
+}
+function xcolsBox(res) {
+  if (imp.mode !== 'agents') return '';
+  const lk = Object.values(res.link).map(l => `<span class="badge ok">${esc(l)}</span>`).join(' '), xc = imp.tables.map((t, ti) => unmappedCols(t, imp.mode).map(u => `<label class="rd" style="display:flex"><input type="checkbox" data-keep="${ti}|${u.ci}" ${u.on ? 'checked' : ''}>${esc(u.label)}</label>`).join('')).join('');
+  if (!lk && !xc) return '';
+  return `<div class="sec2"><h4 style="margin:0 0 6px">Colonnes du fichier ajoutées au tableau</h4>${lk ? `<p class="sub" style="margin:4px 0">Seront affichées et exportées avec le tableau : ${lk}</p>` : ''}${xc ? `<p class="sub" style="margin:8px 0 4px">Colonnes non reconnues — cochez celles à conserver (elles deviennent des colonnes du tableau) :</p><div class="radios">${xc}</div>` : ''}</div>`;
 }
 function renderPreview() {
   const box = $('#impPreview'); if (!imp || !imp.tables.length) { box.innerHTML = ''; return; }
   const mode = imp.mode, res = buildImport(), fields = mode === 'agents' ? FIELDS : CFIELDS;
   let nw = 0, up = 0, hom = 0;
-  if (mode === 'agents') { const keys = new Set(DB.agents.map(agentKey)); res.items.forEach(a => keys.has(agentKey(a)) ? up++ : nw++); const c = {}; res.items.forEach(a => { const k = agentKey(a); c[k] = (c[k] || 0) + 1; }); hom = Object.values(c).filter(x => x > 1).reduce((s, x) => s + x - 1, 0); }
+  if (mode === 'agents') {
+    const avail = new Map(), names = new Map(); DB.agents.forEach(a => { const k = agentKey(a); avail.set(k, (avail.get(k) || 0) + 1); const n = nameKey(a); names.set(n, (names.get(n) || 0) + 1); });
+    res.items.forEach(a => { const k = agentKey(a), n = avail.get(k) || 0; if (n > 0) { up++; avail.set(k, n - 1); } else { nw++; const nn = nameKey(a); if (names.get(nn)) hom++; names.set(nn, (names.get(nn) || 0) + 1); } });
+  }
   const maps = imp.tables.map((t, ti) => `<details class="map" ${!res.tables[ti] ? 'open' : ''}><summary>${esc(t.name)} — ${res.tables[ti]} ligne${res.tables[ti] > 1 ? 's' : ''} reconnue${res.tables[ti] > 1 ? 's' : ''}</summary>
     <div class="kv">${Object.keys(t.map || {}).map(k => `<span class="badge ok">${esc((fields.find(f => f[0] === k) || [k, k])[1].split(' (')[0])} ← ${esc(colLabel(t, t.map[k]).replace(/^\d+\.\s/, ''))}</span>`).join('') || '<span class="badge warn">Aucune colonne reconnue</span>'}</div>
     <div class="grid"><label>Ligne des titres<input type="number" min="1" value="${t.hi + 1}" data-imp="${ti}|hi"></label>
@@ -1749,8 +1799,9 @@ function renderPreview() {
     : `<div class="tw" style="max-height:none;margin-top:12px"><table class="tbl"><thead><tr><th>Division</th><th>Grade / poste</th><th class="c">Prévu</th></tr></thead><tbody>${res.items.slice(0, 6).map(a => `<tr style="cursor:default"><td>${esc(a.division)}</td><td>${esc(a.grade)}</td><td class="c">${a.prevu}</td></tr>`).join('')}</tbody></table></div>`;
   const n = res.items.length;
   box.innerHTML = `<section class="card"><h3 style="margin-bottom:10px">2. Vérifier avant d’importer</h3>
-    ${n ? `<p><span class="badge ok">${ico('check', 14)} ${n} ${mode === 'agents' ? 'agent' : 'poste'}${n > 1 ? 's' : ''} reconnu${n > 1 ? 's' : ''}</span> ${mode === 'agents' ? `<span class="badge">${nw} nouveau${nw > 1 ? 'x' : ''}</span> <span class="badge">${up} à mettre à jour</span>${hom ? ` <span class="badge bad">${ico('alert', 13)} ${hom} doublon(s) — fusion à l’import</span>` : ''}` : ''} ${res.skipped ? `<span class="badge warn">${res.skipped} ligne${res.skipped > 1 ? 's' : ''} ignorée${res.skipped > 1 ? 's' : ''}</span>` : ''}</p>${sample}`
+    ${n ? `<p><span class="badge ok">${ico('check', 14)} ${n} ${mode === 'agents' ? 'agent' : 'poste'}${n > 1 ? 's' : ''} reconnu${n > 1 ? 's' : ''}</span> ${mode === 'agents' ? `<span class="badge">${nw} nouveau${nw > 1 ? 'x' : ''}</span> <span class="badge">${up} à mettre à jour</span>${hom ? ` <span class="badge bad">${ico('alert', 13)} ${hom} doublon(s) possible(s) : aucune fusion automatique, vous déciderez après l’import</span>` : ''}` : ''} ${res.skipped ? `<span class="badge warn">${res.skipped} ligne${res.skipped > 1 ? 's' : ''} ignorée${res.skipped > 1 ? 's' : ''}</span>` : ''}</p>${sample}`
       : '<div class="warn" style="margin:0">Aucune ligne reconnue. Ouvrez la section ci-dessous pour indiquer la ligne des titres et les colonnes, ou changez le type de contenu.</div>'}
+    ${xcolsBox(res)}
     ${maps}
     <div class="acts sec2"><button class="btn primary" data-act="impapply" ${n ? '' : 'disabled'}>${ico('check', 18)}Importer ${n || ''} ${mode === 'agents' ? 'agent' : 'poste'}${n > 1 ? 's' : ''}</button></div></section>`;
 }
@@ -1902,7 +1953,7 @@ function applyMise() {
       if (i.fonc && !i.ag.fonction) i.ag.fonction = i.fonc; if (i.fonc && !i.ag.grade) i.ag.grade = canonGrade(i.fonc); n++;
     } else if (cr) {
       const t = i.txt.replace(new RegExp(GRADE_RX.source, 'gi'), ' ').replace(/[\/]/g, ' ').split(/\s+/).filter(Boolean);
-      DB.agents.push({ id: uid(), photo: '', created: Date.now(), updated: Date.now(), nom: t[0] || '', postnom: t[1] || '', prenom: t.slice(2).join(' '), naissance: '', sexe: '', etat_civil: '', diplome: '', matricule: '', acte: '', engagement: '', grade: canonGrade(i.fonc), fonction: i.fonc, direction: dir, division: i.unit.div, bureau: i.unit.bur, salaire: 'Non', salaire_montant: '', prime: 'Non', prime_montant: '', recense: 'Non', prise_en_charge: '', situation: 'Actif', observation: '' }); c++;
+      DB.agents.push({ id: uid(), photo: '', ls: LSK.slice(), created: Date.now(), updated: Date.now(), nom: t[0] || '', postnom: t[1] || '', prenom: t.slice(2).join(' '), naissance: '', sexe: '', etat_civil: '', diplome: '', matricule: '', acte: '', engagement: '', grade: canonGrade(i.fonc), fonction: i.fonc, direction: dir, division: i.unit.div, bureau: i.unit.bur, salaire: 'Non', salaire_montant: '', prime: 'Non', prime_montant: '', recense: 'Non', prise_en_charge: '', situation: 'Actif', observation: '' }); c++;
     }
   });
   save(); toast(`Mise en place : ${n} agent(s) rangé(s)${c ? ', ' + c + ' créé(s)' : ''}`); location.hash = '#/mise-en-place'; route();
@@ -2033,6 +2084,10 @@ const A = {
       const L = DB.agents.filter(a => a.controle); if (!L.length) return toast('Aucun contrôle à effacer');
       if (!confirm(`Effacer les mentions OUI/NON de contrôle de ${L.length} agent(s) ? Les agents restent enregistrés.`)) return;
       L.forEach(a => { a.controle = ''; a.updated = Date.now(); }); audit('Contrôles N.U supprimés'); toast('Contrôles effacés'); route();
+    } else if ((k === 'liste' || k === 'alpha') && lsOn(k)) {
+      const L = DB.agents.filter(a => a.ls && a.ls.includes(k)), only = L.filter(a => a.ls.length === 1);
+      if ((await ask(`Supprimer la liste importée : ${L.length} agent(s) sortent de cette liste. ${only.length} agent(s) qui n’appartiennent à aucune autre liste iront à la corbeille (30 jours). Tapez SUPPRIMER pour confirmer :`)) !== 'SUPPRIMER') return;
+      Snap.put('Avant suppression de la liste'); L.forEach(a => { a.ls = a.ls.filter(z => z !== k); a.updated = Date.now(); }); toTrash(only.map(a => a.id)); audit('Liste supprimée', k + ' : ' + L.length + ' agent(s)'); toast('Liste supprimée'); route();
     } else if (k === 'liste' || k === 'alpha') {
       if (!DB.agents.length) return toast('La liste est déjà vide');
       if ((await ask(`Supprimer la liste importée : les ${DB.agents.length} agents seront effacés (sur tous les appareils synchronisés). Pensez à sauvegarder avant (page Base de données). Tapez SUPPRIMER pour confirmer :`)) !== 'SUPPRIMER') return;
@@ -2093,16 +2148,25 @@ const A = {
     const n = ui.sel.size; if (!n || !confirm(`Supprimer ${n} agent(s) ? Ils iront dans la corbeille et pourront être restaurés pendant 30 jours.`)) return;
     const c = toTrash([...ui.sel]); ui.sel.clear(); audit('Suppression en lot', c + ' agent(s) → corbeille'); toast(c + ' agent(s) mis à la corbeille'); renderCompleter();
   },
-  bulkmerge: () => {
-    if (!canPlace()) return; const L = DB.agents.filter(a => ui.sel.has(a.id)); if (L.length < 2) return toast('Cochez au moins 2 fiches', true);
-    const keys = ['naissance', 'sexe', 'grade', 'fonction', 'division', 'bureau', 'diplome', 'etat_civil', 'photo', 'engagement', 'acte', 'observation'];
-    const score = a => keys.filter(k => a[k]).length * 2 + (isMat(a.matricule) ? 6 : 0) + (a.docs || []).length + (a.histo || []).length * 0.1 + (a.updated || 0) / 1e14;
-    const M = L.slice().sort((x, y) => score(y) - score(x))[0], rest = L.filter(a => a !== M);
-    if (!confirm(`Fusionner ${L.length} fiches en une seule ?\n\nFiche conservée : ${fullName(M)} (${isMat(M.matricule) ? M.matricule : 'N.U'}).\nLes ${rest.length} autre(s) fiche(s) iront dans la corbeille ; leurs informations manquantes et leur historique seront ajoutés à la fiche conservée.`)) return;
-    Snap.put('Avant fusion de fiches');
-    rest.forEach(o => { Object.keys(o).forEach(k => { if (['id', 'created', 'updated', 'histo', 'docs', 'x'].includes(k)) return; if (!M[k] && o[k]) M[k] = o[k]; }); M.histo = [...(M.histo || []), ...(o.histo || [])]; M.docs = [...(M.docs || []), ...(o.docs || [])]; if (o.x) M.x = { ...o.x, ...(M.x || {}) }; logHisto(M, 'Autre', `Fusion avec une fiche en double (${fullName(o)}${isMat(o.matricule) ? ', matricule ' + o.matricule : ''})`); });
-    M.updated = Date.now(); toTrash(rest.map(a => a.id)); ui.sel.clear(); audit('Fiches fusionnées', fullName(M) + ' (' + L.length + ' → 1)'); toast('Fiches fusionnées'); renderCompleter();
+  bulkmerge: () => { if (ui.sel.size < 2) return toast('Cochez au moins 2 fiches', true); openDup([...ui.sel]); },
+  dupreview: t => openDup(t.dataset.ids.split(',')),
+  dupcancel: () => closeModal(),
+  dupnot: () => {
+    const ids = ui.dm || []; DB.agents.forEach(a => { if (ids.includes(a.id)) { a.nd = [...new Set([...(a.nd || []), ...ids.filter(x => x !== a.id)])]; a.updated = Date.now(); } });
+    save(); audit('Doublon écarté', ids.length + ' fiches vérifiées : personnes différentes'); closeModal(); toast('Noté : ce ne sont pas des doublons'); if (curKind() === 'completer') { ui.sel.clear(); renderCompleter(); } else route();
   },
+  dupmerge: () => {
+    const ids = ui.dm || [], L = DB.agents.filter(a => ids.includes(a.id)), mid = ($('input[name=dmaster]:checked') || {}).value, M = L.find(a => a.id === mid) || L[0], rest = L.filter(a => a !== M);
+    if (!M || !rest.length) return closeModal(); Snap.put('Avant fusion de fiches');
+    rest.forEach(o => {
+      const diff = []; Object.keys(o).forEach(k => { if (['id', 'created', 'updated', 'histo', 'docs', 'x', 'ls', 'nd', 'photo'].includes(k)) return; if (!M[k] && o[k]) M[k] = o[k]; else if (o[k] && M[k] && String(o[k]) !== String(M[k])) diff.push(k + ' : ' + o[k]); });
+      if (!M.photo && o.photo) M.photo = o.photo;
+      M.histo = [...(M.histo || []), ...(o.histo || [])]; M.docs = [...(M.docs || []), ...(o.docs || [])]; if (o.x) M.x = { ...o.x, ...(M.x || {}) }; M.ls = [...new Set([...(M.ls || []), ...(o.ls || [])])];
+      logHisto(M, 'Autre', `Fusion avec une fiche en double (${fullName(o)}${isMat(o.matricule) ? ', matricule ' + o.matricule : ''})${diff.length ? ' — valeurs différentes non retenues : ' + diff.join(' ; ') : ''}`);
+    });
+    M.updated = Date.now(); toTrash(rest.map(a => a.id)); ui.sel && ui.sel.clear(); audit('Fiches fusionnées', fullName(M) + ' (' + L.length + ' → 1)'); closeModal(); toast('Fiches fusionnées'); if (curKind() === 'completer') renderCompleter(); else route();
+  },
+  lsall: t => { const k = t.dataset.k; if (!confirm('Ajouter tous les agents enregistrés à cette liste ?')) return; DB.agents.forEach(a => { a.ls = [...new Set([...(a.ls || []), k])]; }); save(); route(); },
   trashrestore: t => { const i = DB.trash.findIndex(a => a.id === t.dataset.id); if (i < 0) return; const a = { ...DB.trash[i] }; delete a.deletedAt; delete a.deletedBy; a.updated = Date.now(); if (!DB.agents.some(x => x.id === a.id)) DB.agents.push(a); DB.trash.splice(i, 1); audit('Fiche restaurée', fullName(a)); toast('Fiche restaurée'); route(); },
   tour: (t, e) => { if (e) e.preventDefault(); Tour.show(0); },
   tournext: () => Tour.show(Math.min(TOUR.length - 1, Tour.i + 1)),
@@ -2182,20 +2246,25 @@ const A = {
     const res = buildImport(); let nw = 0, up = 0;
     const dirOf = n => { let d = DB.directions.find(x => norm(x.name) === norm(n || imp.dir)); if (!d) { d = { name: n || imp.dir, divisions: [] }; DB.directions.push(d); } return d; };
     if (imp.mode === 'agents') {
-      const nk = z => norm(z.nom + z.postnom + z.prenom), byKey = new Map(), byName = new Map();
-      const idx = a => { const k = agentKey(a); if (!byKey.has(k)) byKey.set(k, a); const n = nk(a); (byName.get(n) || byName.set(n, []).get(n)).push(a); };
+      const kind = imp.src || 'liste', cfg = kind === 'liste' ? lcfgW() : dcfgW(kind), nk = nameKey, byKey = new Map(), byName = new Map(), touched = new Set(); let dupc = 0;
+      Object.entries(res.link).forEach(([f, label]) => { if (!cfg.extra.some(x => x.f === f)) cfg.extra.push({ id: 'x' + uid(), label, f }); });
+      const xid = {}; res.xcols.forEach(label => { let e = cfg.extra.find(x => !x.f && norm(x.label) === norm(label)); if (!e) { e = { id: 'x' + uid(), label }; cfg.extra.push(e); } xid[label] = e.id; });
+      const idx = a => { const k = agentKey(a); (byKey.get(k) || byKey.set(k, []).get(k)).push(a); const n = nk(a); (byName.get(n) || byName.set(n, []).get(n)).push(a); };
       DB.agents.forEach(idx); const now = Date.now(), dcache = new Map();
       res.items.forEach(c => {
         if (!canPlace()) { delete c.division; delete c.bureau; }
         const dk = c.direction || '';
         let d = dcache.get(dk); if (!d) { d = dirOf(c.direction); dcache.set(dk, d); }
         c.direction = d.name; if (c.division) { c.division = matchDivision(c.division, d.divisions); if (!d.divisions.includes(c.division)) d.divisions.push(c.division); }
-        let ex = byKey.get(agentKey(c));
-        if (!ex) { const hom = (byName.get(nk(c)) || []).filter(a => isMat(a.matricule) !== isMat(c.matricule) || (!isoOK(a.naissance) && isoOK(c.naissance))); if (hom.length === 1) ex = hom[0]; }
+        const xs = c._xs; delete c._xs;
+        const ex = (byKey.get(agentKey(c)) || []).find(a => !touched.has(a.id)); let tg;
         if (ex && !isMat(c.matricule) && isMat(ex.matricule)) delete c.matricule;
-        if (ex) { for (const k in c) if (c[k]) ex[k] = c[k]; ex.updated = now; up++; } else { const na = { id: uid(), photo: '', created: now, updated: now, ...c, situation: c.situation || 'Actif' }; DB.agents.push(na); idx(na); nw++; }
+        if (ex) { for (const k in c) if (c[k]) ex[k] = c[k]; ex.updated = now; up++; tg = ex; }
+        else { if ((byName.get(nk(c)) || []).length) dupc++; tg = { id: uid(), photo: '', created: now, updated: now, ...c, situation: c.situation || 'Actif' }; DB.agents.push(tg); idx(tg); nw++; }
+        touched.add(tg.id); tg.ls = [...new Set([...(tg.ls || []), kind])];
+        if (xs) { tg.x = tg.x || {}; for (const l in xs) tg.x[xid[l]] = xs[l]; }
       });
-      audit('Import', `${nw} ajouté(s), ${up} mis à jour`); toast(`Import terminé : ${nw} ajouté(s), ${up} mis à jour`); afterRoute = null; location.hash = '#/' + (imp.src || 'liste'); route();
+      audit('Import', `${nw} ajouté(s), ${up} mis à jour${dupc ? ', ' + dupc + ' doublon(s) possible(s)' : ''}`); toast(`Import terminé : ${nw} ajouté(s), ${up} mis à jour${dupc ? ' · ' + dupc + ' doublon(s) possible(s) à vérifier' : ''}`); afterRoute = null; location.hash = '#/' + (imp.src || 'liste'); route();
     } else {
       res.items.forEach(c => {
         const d = dirOf(c.direction); c.direction = d.name; if (c.division) { c.division = matchDivision(c.division, d.divisions); if (!d.divisions.includes(c.division)) d.divisions.push(c.division); }
@@ -2317,7 +2386,7 @@ const F = {
       ch('grade', 'Promotion', 'Grade'); ch('fonction', 'Nomination', 'Fonction'); ch('direction', 'Mutation', 'Direction'); ch('division', 'Mutation', 'Division'); ch('bureau', 'Mutation', 'Bureau'); ch('situation', 'Situation', 'Situation');
       if (ev.length) { a.histo = a.histo || []; ev.forEach(e => a.histo.push({ id: uid(), date: (e.type === 'Situation' && o.sit_debut) || today(), type: e.type, detail: `${e.lab} : ${e.x || '—'} → ${e.y || '—'}`, ref: '', auto: true, by: session ? session.username : '', ts: Date.now() })); }
       Object.assign(a, o, { updated: Date.now() });
-    } else { a = { id: uid(), created: Date.now(), updated: Date.now(), ...o, histo: [{ id: uid(), date: o.engagement || today(), type: 'Autre', detail: 'Agent enregistré dans l’application', ref: o.acte || '', auto: true, by: session ? session.username : '', ts: Date.now() }] }; DB.agents.push(a); }
+    } else { a = { id: uid(), created: Date.now(), updated: Date.now(), ls: LSK.slice(), ...o, histo: [{ id: uid(), date: o.engagement || today(), type: 'Autre', detail: 'Agent enregistré dans l’application', ref: o.acte || '', auto: true, by: session ? session.username : '', ts: Date.now() }] }; DB.agents.push(a); }
     const dv = o.division; if (dv && canPlace()) { const d = DB.directions.find(x => x.name === o.direction); if (d && !d.divisions.includes(dv)) d.divisions.push(dv); }
     if (canPlace() && o.division && o.bureau && DB.org) {
       const od = DB.org.divisions.find(x => x.name === o.division);
@@ -2358,6 +2427,7 @@ document.addEventListener('change', async e => {
   if (t.name === 'impMode' && imp) { imp.src = SDOCS.includes(t.value) ? t.value : ''; imp.mode = imp.src ? 'agents' : t.value; afterParse(); return; }
   if (t.id === 'impDir' && imp) { imp.dir = t.value; afterParse(); return; }
   if (t.id === 'impSheet' && imp) { imp.sheetAsDiv = t.checked; afterParse(); return; }
+  if (t.dataset && t.dataset.keep !== undefined && imp) { const [ti, ci] = t.dataset.keep.split('|'), tb = imp.tables[+ti]; tb.keepOff = tb.keepOff || new Set(); if (t.checked) tb.keepOff.delete(+ci); else tb.keepOff.add(+ci); renderPreview(); return; }
   if (t.dataset && t.dataset.imp && imp && imp.mode !== 'mise') {
     const [ti, k] = t.dataset.imp.split('|'), tb = imp.tables[+ti], keys = imp.mode === 'agents' ? AKEYS : CKEYS;
     if (k === 'hi') { tb.hi = Math.max(0, (parseInt(t.value, 10) || 1) - 1); tb.map = autoMap(tb.aoa[tb.hi] || [], keys); } else if (t.value === '') delete tb.map[k]; else tb.map[k] = +t.value;
