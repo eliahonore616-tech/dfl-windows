@@ -538,7 +538,8 @@ function parseCSV(t) {
 const csvCell = v => { v = String(v ?? ''); return /[;"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 const matchDivision = (name, list) => { const n = norm(name); return list.find(x => norm(x) === n) || name; };
 const LSK = ['liste', 'alpha', 'matricules', 'nu'];
-const lsOn = k => DB.agents.some(a => a.ls && a.ls.includes(k));
+const lsOn = k => !!(DB.ctl && DB.ctl.lsx && DB.ctl.lsx[k]) || DB.agents.some(a => a.ls && a.ls.includes(k));
+const lsMark = k => { DB.ctl = DB.ctl || {}; (DB.ctl.lsx = DB.ctl.lsx || {})[k] = true; };
 const inList = (a, k, on) => !on || (a.ls && a.ls.includes(k));
 const nameKey = a => norm(a.nom + a.postnom + a.prenom);
 function dupGroups(by) {
@@ -923,7 +924,7 @@ function audit(action, detail) {
 const lockInfo = () => { try { return JSON.parse(localStorage.getItem('dfl_lk') || '{"n":0,"until":0}'); } catch (e) { return { n: 0, until: 0 }; } };
 const lockSet = o => { try { localStorage.setItem('dfl_lk', JSON.stringify(o)); } catch (e) {} };
 
-const APP_VERSION = '4.6.0';
+const APP_VERSION = '4.7.0';
 let session = null, nextRoute = '', formPhoto = '', afterRoute = null, imp = null;
 const ui = { dir: '', q: '', div: '', sit: '', sort: 'hier', max: 100 };
 const seed = () => migrate({
@@ -1450,7 +1451,7 @@ function completerList() {
   let dup = null;
   if (miss === 'dup' || miss === 'dupmat') dup = new Set(dupGroups(miss === 'dup' ? 'name' : 'mat').flat().map(a => a.id));
   const L = DB.agents.filter(a => (!q || norm([a.nom, a.postnom, a.prenom, a.matricule, a.fonction].join(' ')).includes(q))
-    && (!ui.cdiv || (ui.cdiv === '-' ? !a.division : a.division === ui.cdiv)) && (!ui.csit || (ui.csit === '-' ? !a.situation : a.situation === ui.csit)) && (!ui.cgrade || canonGrade(a.grade) === ui.cgrade)
+    && (!ui.cls || (ui.cls === '-' ? !(a.ls && a.ls.length) : a.ls && a.ls.includes(ui.cls))) && (!ui.cdiv || (ui.cdiv === '-' ? !a.division : a.division === ui.cdiv)) && (!ui.csit || (ui.csit === '-' ? !a.situation : a.situation === ui.csit)) && (!ui.cgrade || canonGrade(a.grade) === ui.cgrade)
     && (!miss || (miss === 'naissance' ? !isoOK(a.naissance) : miss === 'sexe' ? !a.sexe : miss === 'division' ? !a.division : miss === 'any' ? (!isoOK(a.naissance) || !a.sexe) : dup.has(a.id))));
   const gm = miss === 'dup' || miss === 'dupmat', sk = gm ? (miss === 'dup' ? 'nom' : 'matricule') : ui.csort ? ui.csort.k : 'grade', d = !gm && ui.csort ? ui.csort.d : 1, f = CSORT[sk];
   const K = L.map(a => [f(a), CSORT.nom(a), a]);
@@ -1468,6 +1469,7 @@ function pCompleter() {
     ${sel('cmiss', o('', 'Tous les agents', ui.cmiss) + o('any', 'Naissance ou sexe manquant', ui.cmiss) + o('naissance', 'Sans date de naissance', ui.cmiss) + o('sexe', 'Sans sexe', ui.cmiss) + o('division', 'Sans division', ui.cmiss) + o('dup', 'Doublons de nom', ui.cmiss) + o('dupmat', 'Matricules en double', ui.cmiss))}
     ${sel('cdiv', o('', 'Toutes les divisions', ui.cdiv) + o('-', 'Sans division', ui.cdiv) + divs)}
     ${sel('cgrade', o('', 'Tous les grades', ui.cgrade) + GRADES.map(g => o(g.l, g.a || g.l, ui.cgrade)).join(''))}
+    ${sel('cls', o('', 'Toutes les listes', ui.cls) + LSK.map(k => o(k, 'Dans : ' + LNAME[k], ui.cls)).join('') + o('-', 'Hors de toute liste', ui.cls))}
     ${sel('csit', o('', 'Toutes les situations', ui.csit) + SITU.map(x => o(x, x, ui.csit)).join(''))}</div>
   <div id="cbox"></div><div id="cbar"></div>`;
 }
@@ -1859,6 +1861,29 @@ function pImport(arg) {
   <div id="impPreview" style="margin-top:14px"></div>`;
 }
 function colLabel(t, ci) { const h = String((t.aoa[t.hi] || [])[ci] ?? '').trim(); return `${ci + 1}. ${h || '(vide)'}`.slice(0, 48); }
+function idConflict(a, c) {
+  const r = [];
+  if (isMat(a.matricule) && isMat(c.matricule) && norm(a.matricule) !== norm(c.matricule)) r.push(`matricule ${a.matricule} ≠ ${c.matricule}`);
+  if (isoOK(a.naissance) && isoOK(c.naissance) && a.naissance !== c.naissance) r.push(`naissance ${fmtDate(a.naissance)} ≠ ${fmtDate(c.naissance)}`);
+  if (a.sexe && c.sexe && a.sexe !== c.sexe) r.push(`sexe ${a.sexe} ≠ ${c.sexe}`);
+  return r;
+}
+function planImport(items) {
+  const byKey = new Map(), byName = new Map(), touched = new Set(); let up = 0, nw = 0; const dups = [];
+  const idx = a => { const k = agentKey(a); (byKey.get(k) || byKey.set(k, []).get(k)).push(a); const n = nameKey(a); (byName.get(n) || byName.set(n, []).get(n)).push(a); };
+  DB.agents.forEach(idx); let pid = 0;
+  const plan = items.map(c => {
+    let ex = (byKey.get(agentKey(c)) || []).find(a => !touched.has(a.id));
+    const same = (byName.get(nameKey(c)) || []).filter(a => !touched.has(a.id));
+    if (!ex) { const ok = same.filter(a => !idConflict(a, c).length); if (ok.length === 1) ex = ok[0]; }
+    if (ex) { touched.add(ex.id); up++; return { ex }; }
+    nw++; let why = '';
+    const all = byName.get(nameKey(c)) || [];
+    if (all.length) { const f = all.find(a => !touched.has(a.id)) || all[0], cf = idConflict(f, c); why = cf.length ? 'même nom, informations différentes : ' + cf.join(' ; ') : same.length > 1 ? 'même nom que ' + same.length + ' fiches existantes (identification impossible)' : 'même nom déjà présent dans ce fichier'; dups.push({ name: fullName(c), why }); }
+    const na = { ...c, id: '~' + (++pid) }; touched.add(na.id); idx(na); return { ex: null };
+  });
+  return { plan, up, nw, dups };
+}
 function unmappedCols(t, mode) {
   if (mode !== 'agents') return [];
   const used = new Set(Object.values(t.map || {})), off = t.keepOff || new Set(), out = [];
@@ -1880,6 +1905,10 @@ function buildImport() {
   });
   return res;
 }
+function dupBox(res) {
+  if (imp.mode !== 'agents' || !res.dups || !res.dups.length) return '';
+  return `<div class="sec2"><h4 style="margin:0 0 6px">Doublons possibles à vérifier (${res.dups.length})</h4><p class="sub" style="margin:4px 0 8px">Ces noms existent déjà avec des informations <b>différentes</b> : ils ne sont pas fusionnés. Les noms dont toutes les informations concordent sont rattachés à la fiche existante sans doublon.</p><div class="tw" style="max-height:200px"><table class="tbl"><tbody>${res.dups.slice(0, 40).map(d => `<tr><td class="l"><b>${esc(d.name)}</b></td><td class="l">${esc(d.why)}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function xcolsBox(res) {
   if (imp.mode !== 'agents') return '';
   const lk = Object.values(res.link).map(l => `<span class="badge ok">${esc(l)}</span>`).join(' '), xc = imp.tables.map((t, ti) => unmappedCols(t, imp.mode).map(u => `<label class="rd" style="display:flex"><input type="checkbox" data-keep="${ti}|${u.ci}" ${u.on ? 'checked' : ''}>${esc(u.label)}</label>`).join('')).join('');
@@ -1890,11 +1919,7 @@ function renderPreview() {
   const box = $('#impPreview'); if (!imp || !imp.tables.length) { box.innerHTML = ''; return; }
   const mode = imp.mode, res = buildImport(), fields = mode === 'agents' ? FIELDS : CFIELDS;
   let nw = 0, up = 0, hom = 0;
-  if (mode === 'agents') {
-    const avail = new Map(), names = new Map(); DB.agents.forEach(a => { const k = agentKey(a); avail.set(k, (avail.get(k) || 0) + 1); const n = nameKey(a); names.set(n, (names.get(n) || 0) + 1); });
-    res.items.forEach(a => { const k = agentKey(a), n = avail.get(k) || 0; if (n > 0) { up++; avail.set(k, n - 1); } else { nw++; const nn = nameKey(a); if (names.get(nn)) hom++; names.set(nn, (names.get(nn) || 0) + 1); } });
-  }
-  const maps = imp.tables.map((t, ti) => `<details class="map" ${!res.tables[ti] ? 'open' : ''}><summary>${esc(t.name)} — ${res.tables[ti]} ligne${res.tables[ti] > 1 ? 's' : ''} reconnue${res.tables[ti] > 1 ? 's' : ''}</summary>
+  if (mode === 'agents') { const pl = planImport(res.items); up = pl.up; nw = pl.nw; hom = pl.dups.length; res.dups = pl.dups; }  const maps = imp.tables.map((t, ti) => `<details class="map" ${!res.tables[ti] ? 'open' : ''}><summary>${esc(t.name)} — ${res.tables[ti]} ligne${res.tables[ti] > 1 ? 's' : ''} reconnue${res.tables[ti] > 1 ? 's' : ''}</summary>
     <div class="kv">${Object.keys(t.map || {}).map(k => `<span class="badge ok">${esc((fields.find(f => f[0] === k) || [k, k])[1].split(' (')[0])} ← ${esc(colLabel(t, t.map[k]).replace(/^\d+\.\s/, ''))}</span>`).join('') || '<span class="badge warn">Aucune colonne reconnue</span>'}</div>
     <div class="grid"><label>Ligne des titres<input type="number" min="1" value="${t.hi + 1}" data-imp="${ti}|hi"></label>
     ${fields.map(([k, l]) => `<label>${l}<select data-imp="${ti}|${k}"><option value="">— ignorer —</option>${(t.aoa[t.hi] || []).map((c, ci) => `<option value="${ci}" ${t.map && t.map[k] === ci ? 'selected' : ''}>${esc(colLabel(t, ci))}</option>`).join('')}</select></label>`).join('')}</div></details>`).join('');
@@ -1905,7 +1930,7 @@ function renderPreview() {
   box.innerHTML = `<section class="card"><h3 style="margin-bottom:10px">2. Vérifier avant d’importer</h3>
     ${n ? `<p><span class="badge ok">${ico('check', 14)} ${n} ${mode === 'agents' ? 'agent' : 'poste'}${n > 1 ? 's' : ''} reconnu${n > 1 ? 's' : ''}</span> ${mode === 'agents' ? `<span class="badge">${nw} nouveau${nw > 1 ? 'x' : ''}</span> <span class="badge">${up} à mettre à jour</span>${hom ? ` <span class="badge bad">${ico('alert', 13)} ${hom} doublon(s) possible(s) : aucune fusion automatique, vous déciderez après l’import</span>` : ''}` : ''} ${res.skipped ? `<span class="badge warn">${res.skipped} ligne${res.skipped > 1 ? 's' : ''} ignorée${res.skipped > 1 ? 's' : ''}</span>` : ''}</p>${sample}`
       : '<div class="warn" style="margin:0">Aucune ligne reconnue. Ouvrez la section ci-dessous pour indiquer la ligne des titres et les colonnes, ou changez le type de contenu.</div>'}
-    ${xcolsBox(res)}
+    ${dupBox(res)}${xcolsBox(res)}
     ${maps}
     <div class="acts sec2"><button class="btn primary" data-act="impapply" ${n ? '' : 'disabled'}>${ico('check', 18)}Importer ${n || ''} ${mode === 'agents' ? 'agent' : 'poste'}${n > 1 ? 's' : ''}</button></div></section>`;
 }
@@ -2182,6 +2207,13 @@ const A = {
   delbur: t => { if (!canPlace()) return; const div = DB.org.divisions[+t.dataset.i], b = div.bureaux[+t.dataset.j]; const k = DB.agents.filter(a => a.division === div.name && a.bureau === b.name).length; if (!confirm(`Supprimer le bureau « ${b.name} » ?${k ? ` Ses ${k} agent(s) resteront dans la division, sans bureau.` : ''}`)) return; DB.agents.forEach(a => { if (a.division === div.name && a.bureau === b.name) { a.bureau = ''; a.updated = Date.now(); } }); div.bureaux.splice(+t.dataset.j, 1); save(); toast('Bureau supprimé'); renderMise(); docBar('mise-en-place'); },
   delimp: async t => {
     if (!canPlace()) return; const k = t.dataset.k;
+    if (LSK.includes(k) && lsOn(k)) {
+      const L = DB.agents.filter(a => a.ls && a.ls.includes(k)), V = L.filter(a => a.org === k || (!a.org && a.ls.length === 1));
+      return openModal(`<div><h3 style="margin:0 0 8px">Supprimer le fichier importé</h3><p class="sub" style="margin:0 0 12px">« ${esc(LNAME[k])} » contient <b>${L.length}</b> agent(s). Que voulez-vous faire ?</p>
+        <div style="display:grid;gap:10px"><button class="btn danger" data-act="delimpgo" data-k="${k}" data-m="all">Supprimer le fichier <b>et ses ${V.length} agent(s)</b></button><p class="muted" style="font-size:12.5px;margin:-4px 0 4px">Les agents créés par ce fichier sont retirés de toutes les listes et placés dans la corbeille (restaurables 30 jours). Utilisez ceci quand les noms importés sont incorrects.</p>
+        <button class="btn" data-act="delimpgo" data-k="${k}" data-m="list">Retirer seulement la liste</button><p class="muted" style="font-size:12.5px;margin:-4px 0 4px">Les agents restent enregistrés ; ils sont retrouvables dans « Compléter et gérer » (filtre « Hors de toute liste »).</p>
+        <button class="btn" data-act="dupcancel">Annuler</button></div></div>`);
+    }
     if (k === 'matricules') {
       const L = DB.agents.filter(a => isMat(a.matricule)); if (!L.length) return toast('Aucun matricule à effacer');
       if (!confirm(`Effacer les matricules de la liste importée ? Les ${L.length} agents restent enregistrés mais deviennent « N.U ».`)) return;
@@ -2190,14 +2222,10 @@ const A = {
       const L = DB.agents.filter(a => a.controle); if (!L.length) return toast('Aucun contrôle à effacer');
       if (!confirm(`Effacer les mentions OUI/NON de contrôle de ${L.length} agent(s) ? Les agents restent enregistrés.`)) return;
       L.forEach(a => { a.controle = ''; a.updated = Date.now(); }); audit('Contrôles N.U supprimés'); toast('Contrôles effacés'); route();
-    } else if ((k === 'liste' || k === 'alpha') && lsOn(k)) {
-      const L = DB.agents.filter(a => a.ls && a.ls.includes(k)), only = L.filter(a => a.ls.length === 1);
-      if ((await ask(`Supprimer la liste importée : ${L.length} agent(s) sortent de cette liste. ${only.length} agent(s) qui n’appartiennent à aucune autre liste iront à la corbeille (30 jours). Tapez SUPPRIMER pour confirmer :`)) !== 'SUPPRIMER') return;
-      Snap.put('Avant suppression de la liste'); L.forEach(a => { a.ls = a.ls.filter(z => z !== k); a.updated = Date.now(); }); toTrash(only.map(a => a.id)); audit('Liste supprimée', k + ' : ' + L.length + ' agent(s)'); toast('Liste supprimée'); route();
     } else if (k === 'liste' || k === 'alpha') {
       if (!DB.agents.length) return toast('La liste est déjà vide');
       if ((await ask(`Supprimer la liste importée : les ${DB.agents.length} agents seront effacés (sur tous les appareils synchronisés). Pensez à sauvegarder avant (page Base de données). Tapez SUPPRIMER pour confirmer :`)) !== 'SUPPRIMER') return;
-      Snap.put('Avant suppression de la liste'); DB.agents = []; audit('Liste déclarative supprimée'); toast('Liste déclarative supprimée'); route();
+      Snap.put('Avant suppression de la liste'); toTrash(DB.agents.map(a => a.id)); audit('Liste supprimée'); toast('Liste supprimée'); route();
     } else if (k === 'mise-en-place') {
       if (!confirm('Supprimer la mise en place importée ? La structure revient à celle d’origine et les agents n’ont plus de division ni de bureau (les agents ne sont pas supprimés).')) return;
       const keep = { lcfg: DB.org.lcfg, heads: DB.org.heads }; DB.org = Object.assign(defaultOrg(), keep);
@@ -2230,7 +2258,7 @@ const A = {
   cmoreall: () => { ui.cmax = 1e9; renderCompleter(); },
   cselall: () => { completerList().forEach(a => ui.sel.add(a.id)); renderCompleter(); },
   cselnone: () => { ui.sel.clear(); renderCompleter(); },
-  gocomp: t => { ui.cmiss = t.dataset.m || ''; ui.cmax = 50; ui.sel = new Set(); ui.cq = ''; ui.cdiv = ''; ui.csit = ''; ui.cgrade = ''; ui.csort = null; location.hash = '#/completer'; },
+  gocomp: t => { ui.cmiss = t.dataset.m || ''; ui.cmax = 50; ui.sel = new Set(); ui.cq = ''; ui.cdiv = ''; ui.csit = ''; ui.cgrade = ''; ui.cls = ''; ui.csort = null; location.hash = '#/completer'; },
   bulkplace: () => {
     if (!canPlace()) return; const b = ui.b || {}; if (!b.div) return toast('Choisissez une division', true);
     const n0 = ui.sel.size; if (!confirm(`Placer ${n0} agent(s) dans « ${b.div} »${b.bur ? ' / ' + b.bur : ''} ?`)) return;
@@ -2271,6 +2299,12 @@ const A = {
       logHisto(M, 'Autre', `Fusion avec une fiche en double (${fullName(o)}${isMat(o.matricule) ? ', matricule ' + o.matricule : ''})${diff.length ? ' — valeurs différentes non retenues : ' + diff.join(' ; ') : ''}`);
     });
     M.updated = Date.now(); toTrash(rest.map(a => a.id)); ui.sel && ui.sel.clear(); audit('Fiches fusionnées', fullName(M) + ' (' + L.length + ' → 1)'); closeModal(); toast('Fiches fusionnées'); if (curKind() === 'completer') renderCompleter(); else route();
+  },
+  delimpgo: t => {
+    if (!canPlace()) return; const k = t.dataset.k, m = t.dataset.m, L = DB.agents.filter(a => a.ls && a.ls.includes(k)); Snap.put('Avant suppression de la liste');
+    const V = m === 'all' ? L.filter(a => a.org === k || (!a.org && a.ls.length === 1)) : [], vs = new Set(V.map(a => a.id));
+    L.forEach(a => { if (!vs.has(a.id)) { a.ls = a.ls.filter(z => z !== k); a.updated = Date.now(); } }); if (V.length) toTrash(V.map(a => a.id));
+    lsMark(k); closeModal(); audit('Fichier importé supprimé', LNAME[k] + ' : ' + V.length + ' agent(s) supprimé(s), ' + (L.length - V.length) + ' retiré(s) de la liste'); toast(V.length ? V.length + ' agent(s) mis à la corbeille' : 'Liste retirée'); route();
   },
   bgsel: t => { DB.ctl = DB.ctl || {}; DB.ctl.bgSel = t.dataset.id || ''; applyAuthBg(); save(); audit('Apparence', 'Image de fond changée'); route(); },
   bgdel: t => { DB.ctl = DB.ctl || {}; if (!confirm('Supprimer cette image ?')) return; DB.ctl.bgs = (DB.ctl.bgs || []).filter(b => b.id !== t.dataset.id); if (DB.ctl.bgSel === t.dataset.id) DB.ctl.bgSel = ''; applyAuthBg(); save(); audit('Apparence', 'Image supprimée'); route(); },
@@ -2357,22 +2391,20 @@ const A = {
     const res = buildImport(); let nw = 0, up = 0;
     const dirOf = n => { let d = DB.directions.find(x => norm(x.name) === norm(n || imp.dir)); if (!d) { d = { name: n || imp.dir, divisions: [] }; DB.directions.push(d); } return d; };
     if (imp.mode === 'agents') {
-      const kind = imp.src || 'liste', cfg = kind === 'liste' ? lcfgW() : dcfgW(kind), nk = nameKey, byKey = new Map(), byName = new Map(), touched = new Set(); let dupc = 0;
+      const kind = imp.src || 'liste', cfg = kind === 'liste' ? lcfgW() : dcfgW(kind); const pl = planImport(res.items), dupc = pl.dups.length; lsMark(kind);
       Object.entries(res.link).forEach(([f, label]) => { if (!cfg.extra.some(x => x.f === f)) cfg.extra.push({ id: 'x' + uid(), label, f }); });
       const xid = {}; res.xcols.forEach(label => { let e = cfg.extra.find(x => !x.f && norm(x.label) === norm(label)); if (!e) { e = { id: 'x' + uid(), label }; cfg.extra.push(e); } xid[label] = e.id; });
-      const idx = a => { const k = agentKey(a); (byKey.get(k) || byKey.set(k, []).get(k)).push(a); const n = nk(a); (byName.get(n) || byName.set(n, []).get(n)).push(a); };
-      DB.agents.forEach(idx); const now = Date.now(), dcache = new Map();
-      res.items.forEach(c => {
+      const now = Date.now(), dcache = new Map();
+      res.items.forEach((c, i) => {
         if (!canPlace()) { delete c.division; delete c.bureau; }
         const dk = c.direction || '';
         let d = dcache.get(dk); if (!d) { d = dirOf(c.direction); dcache.set(dk, d); }
         c.direction = d.name; if (c.division) { c.division = matchDivision(c.division, d.divisions); if (!d.divisions.includes(c.division)) d.divisions.push(c.division); }
-        const xs = c._xs; delete c._xs;
-        const ex = (byKey.get(agentKey(c)) || []).find(a => !touched.has(a.id)); let tg;
+        const xs = c._xs; delete c._xs; const ex = pl.plan[i].ex; let tg;
         if (ex && !isMat(c.matricule) && isMat(ex.matricule)) delete c.matricule;
         if (ex) { for (const k in c) if (c[k]) ex[k] = c[k]; ex.updated = now; up++; tg = ex; }
-        else { if ((byName.get(nk(c)) || []).length) dupc++; tg = { id: uid(), photo: '', created: now, updated: now, ...c, situation: c.situation || 'Actif' }; DB.agents.push(tg); idx(tg); nw++; }
-        touched.add(tg.id); tg.ls = [...new Set([...(tg.ls || []), kind])];
+        else { tg = { id: uid(), photo: '', created: now, updated: now, org: kind, ...c, situation: c.situation || 'Actif' }; DB.agents.push(tg); nw++; }
+        tg.ls = [...new Set([...(tg.ls || []), kind])];
         if (xs) { tg.x = tg.x || {}; for (const l in xs) tg.x[xid[l]] = xs[l]; }
       });
       audit('Import', `${nw} ajouté(s), ${up} mis à jour${dupc ? ', ' + dupc + ' doublon(s) possible(s)' : ''}`); toast(`Import terminé : ${nw} ajouté(s), ${up} mis à jour${dupc ? ' · ' + dupc + ' doublon(s) possible(s) à vérifier' : ''}`); afterRoute = null; location.hash = '#/' + (imp.src || 'liste'); route();
