@@ -754,7 +754,7 @@ function buildXlsx(m) {
   const sc = Math.max(0, Math.ceil(n / 2)), signRow = (v, s) => { r++; const a = colL(sc), span = sc < n - 1; if (span) merges.push(`${a}${r}:${last}${r}`); rows.push(`<row r="${r}">${Array.from({ length: n - sc }, (_, k) => cell(sc + k, k ? '' : v, s)).join('')}</row>`); };
   blank(); signRow(`Fait à ${m.sign.ville}, le ${frDate()}`, 11); signRow(m.sign.titre, 10); blank(); blank(); blank(); signRow(m.sign.nom, 10);
   const cols = m.info.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.max(6, Math.min(46, c.w + 1))}" customWidth="1"/>`).join('');
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${rows.join('')}</sheetData><mergeCells count="${merges.length}">${merges.map(x => `<mergeCell ref="${x}"/>`).join('')}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.7" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${m.wide ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8DSFL - Direction de Suivi des Finances Locales&amp;C&amp;8Page &amp;P / &amp;N&amp;R&amp;8&amp;D</oddFooter></headerFooter></worksheet>`;
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${rows.join('')}</sheetData><mergeCells count="${merges.length}">${merges.map(x => `<mergeCell ref="${x}"/>`).join('')}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${m.wide ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8DSFL - Direction de Suivi des Finances Locales&amp;C&amp;8Page &amp;P / &amp;N&amp;R&amp;8&amp;D</oddFooter></headerFooter></worksheet>`;
   const nm = String(m.name).replace(/[\[\]:*?\/\\']/g, ' ').slice(0, 31) || 'Liste';
   const font = (x, b, sz, col, it) => `<font>${b ? '<b/>' : ''}${it ? '<i/>' : ''}<sz val="${sz}"/>${col ? `<color rgb="FF${col}"/>` : ''}<name val="Calibri"/></font>`;
   const fill = c => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill></fill>`;
@@ -773,7 +773,7 @@ function buildXlsx(m) {
 
 /* ---------- Word (.docx) ---------- */
 function buildDocx(m) {
-  const PW = m.wide ? 16838 : 11906, PH = m.wide ? 11906 : 16838, MG = 850, TW = PW - 2 * MG;
+  const PW = m.wide ? 16838 : 11906, PH = m.wide ? 11906 : 16838, MG = 1440, TW = PW - 2 * MG;
   const run = (t, o = {}) => `<w:r><w:rPr>${o.bold ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}<w:color w:val="${o.c || '000000'}"/><w:sz w:val="${o.sz || 20}"/></w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
   const wp = (t, o = {}) => `<w:p><w:pPr>${o.keep ? '<w:keepNext/>' : ''}${o.shd ? `<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="1" w:color="4472C4"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="${o.shd}"/>` : ''}<w:spacing w:before="${o.b || 0}" w:after="${o.a || 0}"/>${o.ind ? `<w:ind w:left="${o.ind}"/>` : ''}<w:jc w:val="${o.jc || 'center'}"/></w:pPr>${t === '' ? '' : run(t, o)}</w:p>`;
   const tot = m.info.reduce((s, c) => s + c.w, 0), cw = m.info.map(c => Math.round(TW * c.w / tot));
@@ -791,7 +791,7 @@ function buildDocx(m) {
   const si = Math.round(TW * 0.58);
   body += wp('', { a: 200, keep: 1 }) + wp(`Fait à ${m.sign.ville}, le ${frDate()}`, { ind: si, sz: 20, keep: 1 }) + wp(m.sign.titre, { ind: si, bold: 1, sz: 20, keep: 1, a: 700 }) + wp(m.sign.nom, { ind: si, bold: 1, sz: 20 });
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', RS = 'http://schemas.openxmlformats.org/package/2006/relationships';
-  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${PW}" w:h="${PH}"${m.wide ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${MG}" w:right="${MG}" w:bottom="${MG + 150}" w:left="${MG}" w:header="450" w:footer="450" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr><w:footerReference w:type="default" r:id="rId2"/><w:pgSz w:w="${PW}" w:h="${PH}"${m.wide ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${MG}" w:right="${MG}" w:bottom="${MG}" w:left="${MG}" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`;
   const fr = (c, t) => `<w:r><w:rPr><w:color w:val="595959"/><w:sz w:val="16"/></w:rPr>${c}</w:r>`;
   const fld = k => `<w:r><w:rPr><w:color w:val="595959"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:color w:val="595959"/><w:sz w:val="16"/></w:rPr><w:instrText xml:space="preserve"> ${k} </w:instrText></w:r><w:r><w:rPr><w:color w:val="595959"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:color w:val="595959"/><w:sz w:val="16"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:color w:val="595959"/><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`;
   const txt = t => `<w:r><w:rPr><w:color w:val="595959"/><w:sz w:val="16"/></w:rPr><w:t xml:space="preserve">${xe(t)}</w:t></w:r>`;
@@ -806,7 +806,7 @@ function buildDocx(m) {
 
 /* ---------- PDF (A4, police Helvetica intégrée) ---------- */
 function buildPdf(m) {
-  const W = m.wide ? 841.89 : 595.28, H = m.wide ? 595.28 : 841.89, M = 34, TWd = W - 2 * M, FOOT = 34;
+  const W = m.wide ? 841.89 : 595.28, H = m.wide ? 595.28 : 841.89, M = 72, TWd = W - 2 * M, FOOT = 0;
   const cx = document.createElement('canvas').getContext('2d');
   const mw = (t, sz, b) => { cx.font = `${b ? 'bold ' : ''}${sz}px Arial, Helvetica, sans-serif`; return cx.measureText(t).width; };
   const CP = { '€': 0x80, '‚': 0x82, 'ƒ': 0x83, '„': 0x84, '…': 0x85, '†': 0x86, '‡': 0x87, 'ˆ': 0x88, '‰': 0x89, 'Š': 0x8A, '‹': 0x8B, 'Œ': 0x8C, 'Ž': 0x8E, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94, '•': 0x95, '–': 0x96, '—': 0x97, '˜': 0x98, '™': 0x99, 'š': 0x9A, '›': 0x9B, 'œ': 0x9C, 'ž': 0x9E, 'Ÿ': 0x9F };
@@ -859,7 +859,7 @@ function buildPdf(m) {
   const sx = M + TWd * 0.58, sw = TWd * 0.42, cs = (t, by, b) => T(t, sx + (sw - mw(t, 10, b)) / 2, by, 10, b);
   cs(`Fait à ${m.sign.ville}, le ${frDate()}`, y + 16, 0); cs(m.sign.titre, y + 32, 1); cs(m.sign.nom, y + 86, 1);
   const NP = pages.length;
-  pages.forEach((p, i) => { ops = p; ops.push(`${rgb(XC.line)} RG 0.5 w ${M} ${(H - (H - FOOT + 6)).toFixed(2)} m ${(M + TWd).toFixed(2)} ${(H - (H - FOOT + 6)).toFixed(2)} l S`); const fy = H - 18; T('DSFL - Direction de Suivi des Finances Locales', M, fy, 7.5, 0, '595959'); const pg = `Page ${i + 1} / ${NP}`; T(pg, M + (TWd - mw(pg, 7.5, 0)) / 2, fy, 7.5, 0, '595959'); const dd = new Date().toLocaleDateString('fr-FR'); T(dd, M + TWd - mw(dd, 7.5, 0), fy, 7.5, 0, '595959'); });
+  pages.forEach((p, i) => { ops = p; ops.push(`${rgb(XC.line)} RG 0.5 w ${M} ${50} m ${(M + TWd).toFixed(2)} 50 l S`); const fy = H - 36; T('DSFL - Direction de Suivi des Finances Locales', M, fy, 7.5, 0, '595959'); const pg = `Page ${i + 1} / ${NP}`; T(pg, M + (TWd - mw(pg, 7.5, 0)) / 2, fy, 7.5, 0, '595959'); const dd = new Date().toLocaleDateString('fr-FR'); T(dd, M + TWd - mw(dd, 7.5, 0), fy, 7.5, 0, '595959'); });
   let out = '%PDF-1.4\n%\u00E2\u00E3\u00CF\u00D3\n'; const offs = [];
   const add = s => { offs.push(out.length); out += s + '\n'; };
   add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj');
@@ -1834,18 +1834,18 @@ function pDoc(kind) {
   const sx = SDOCS.includes(kind) ? `<select id="tSort" aria-label="Tri"><option value="ga">Tri : grade puis alphabétique</option><option value="alpha">Tri : alphabétique</option><option value="recent">Tri : derniers enregistrés</option></select>${kind === 'nu' ? '<select id="tCtl" aria-label="Contrôle"><option value="">Tous (contrôlés ou non)</option><option value="Oui">Contrôlés (OUI)</option><option value="Non">Non contrôlés (NON)</option><option value="-">Non renseigné</option></select>' : ''}` : '';
   const search = kind !== 'cadre' ? '<input id="tq" type="search" class="wide" placeholder="Rechercher un agent…" aria-label="Rechercher">' : '';
   return `${printHead(kind)}<header class="ph"><div><h2>${DOCTITLE[kind]}</h2><p class="sub">${desc}</p></div>
-    <div class="acts noprint">${kind === 'liste' || SDOCS.includes(kind) || canPlace() ? `<a class="btn" href="#/importer/${{ 'mise-en-place': 'mise', cadre: 'cadre', liste: 'agents', alpha: 'alpha', matricules: 'matricules', nu: 'nu' }[kind]}">${ico('upload', 18)}Importer</a>` : ''}<button class="btn" data-act="expmenu" data-k="${kind}">${ico('download', 18)}Exporter</button>${window.dflDesktop && window.dflDesktop.pdf ? `<button class="btn" data-act="pdf">${ico('print', 18)}Enregistrer en PDF</button>` : ''}${isNative() ? '' : `<button class="btn" data-act="print">${ico('print', 18)}Imprimer</button>`}</div></header>
+    <div class="acts noprint">${kind === 'liste' || SDOCS.includes(kind) || canPlace() ? `<a class="btn" href="#/importer/${{ 'mise-en-place': 'mise', cadre: 'cadre', liste: 'agents', alpha: 'alpha', matricules: 'matricules', nu: 'nu' }[kind]}">${ico('upload', 18)}Importer</a>` : ''}<button class="btn" data-act="expmenu" data-k="${kind}">${ico('download', 18)}Enregistrer le document</button>${window.dflDesktop && window.dflDesktop.pdf ? `<button class="btn" data-act="pdf">${ico('print', 18)}Enregistrer en PDF</button>` : ''}${isNative() ? '' : `<button class="btn" data-act="print">${ico('print', 18)}Imprimer</button>`}</div></header>
     ${seg(kind)}<div class="tools noprint">${search}${dirSel}${extra}${sx}</div><div id="docbar" class="acts noprint" style="margin:10px 0"></div><div id="doc"></div>${signoff()}`;
 }
 function docRows(kind) {
   if (kind === 'mise-en-place') {
-    const rows = [];
+    const rows = []; let n = 0;
     DB.org.divisions.forEach(div => {
-      const add = (bur, list) => sortAgents(list, 'hier').forEach((a, i) => rows.push([div.name, bur, i + 1, a.matricule, fullName(a), canonGrade(a.grade), a.fonction]));
+      const add = (bur, list) => sortAgents(list, 'hier').forEach(a => rows.push([++n, a.matricule, fullName(a), canonGrade(a.grade), a.fonction, div.name, bur]));
       (div.bureaux || []).forEach(bur => add(bur.name, DB.agents.filter(a => a.division === div.name && a.bureau === bur.name)));
       add('—', DB.agents.filter(a => a.division === div.name && !(div.bureaux || []).some(b => b.name === a.bureau)));
     });
-    return { header: ['Division', 'Bureau', 'N°', 'Matricule', 'Noms', 'Grade', 'Fonction'], rows };
+    return { header: ['N°', 'Matricule', 'Noms, post-noms, prénoms', 'Grade', 'Fonction', 'Division', 'Bureau'], rows };
   }
   if (kind === 'cadre') {
     const rows = cadreRows(DB.directions[0].name).map(r => [r.grade, r.prevu, r.enplace, r.prevu - r.enplace]);
@@ -2242,45 +2242,68 @@ function buildMise() {
   const t = imp.tables.find(x => (x.aoa[0] || []).length === units.length && x.aoa.length > 5);
   if (!t) return null;
   let st = 0; while (st < 8 && st < t.aoa.length && isHead(t.aoa[st])) st++;
-  const idx = new Map(); DB.agents.forEach(a => { const k = ntoks(a.nom + ' ' + a.postnom + ' ' + a.prenom).sort().join(' '); if (!idx.has(k)) idx.set(k, []); idx.get(k).push(a); });
+  /* Repère : la liste déclarative. Chaque nom de la mise en place est comparé uniquement à ses agents. */
+  const on = lsOn('liste'), pool = DB.agents.filter(a => inList(a, 'liste', on)), ptk = new Map(pool.map(a => [a.id, ntoks(a.nom + ' ' + a.postnom + ' ' + a.prenom)]));
+  const idx = new Map(); pool.forEach(a => { const k = [...ptk.get(a.id)].sort().join(' '); if (!idx.has(k)) idx.set(k, []); idx.get(k).push(a); });
   const used = new Set(), items = [];
   t.aoa.slice(st).forEach(r => r.forEach((cell, ci) => {
     const txt = String(cell || '').replace(/\s+/g, ' ').trim(); if (!txt || !units[ci]) return;
     const tk = ntoks(txt); if (tk.length < 1) return;
     let ag = (idx.get([...tk].sort().join(' ')) || []).find(a => !used.has(a.id));
-    if (!ag) { const ts = new Set(tk), c = DB.agents.filter(a => !used.has(a.id) && (() => { const at = ntoks(a.nom + ' ' + a.postnom + ' ' + a.prenom), as = new Set(at), com = at.filter(z => ts.has(z)).length; return com >= 2 && (at.every(z => ts.has(z)) || tk.every(z => as.has(z))); })()); if (c.length === 1) ag = c[0]; }
+    if (!ag) { const ts = new Set(tk), c = pool.filter(a => { if (used.has(a.id)) return false; const at = ptk.get(a.id), as = new Set(at), com = at.filter(z => ts.has(z)).length; return com >= 2 && (at.every(z => ts.has(z)) || tk.every(z => as.has(z))); }); if (c.length === 1) ag = c[0]; }
     const gm = txt.match(GRADE_RX), fonc = gm ? gm[0].toUpperCase().replace(/[\s.]/g, '') : '';
     if (ag) used.add(ag.id);
     items.push({ unit: units[ci], txt, tk, ag, fonc });
   }));
-  return { items, units };
+  items.filter(i => !i.ag).forEach(i => {
+    const ts = new Set(i.tk);
+    i.cands = pool.filter(a => !used.has(a.id)).map(a => { const at = ptk.get(a.id), com = at.filter(z => ts.has(z)).length; return { a, com, sc: com / new Set([...at, ...i.tk]).size }; }).filter(x => x.com >= 1).sort((x, y) => y.sc - x.sc).slice(0, 4).map(x => x.a);
+    i.act = { t: 'skip' };
+  });
+  return { items, units, pool, unplaced: pool.filter(a => !used.has(a.id)).length };
 }
 function prepMise() {
   const box = $('#impPreview'); if (!imp.tables.length) { box.innerHTML = ''; return; }
   const g = imp.grid = buildMise();
   if (!g) { box.innerHTML = `<div class="warn">${ico('alert', 20)}<span>Aucun tableau de mise en place reconnu (il faut un tableau Word de ${misUnits().length} colonnes : un bureau par colonne). Pour un fichier Excel avec une colonne « Division » et « Bureau », choisissez « Liste déclarative ».</span></div>`; return; }
-  const ok = g.items.filter(i => i.ag), ko = g.items.filter(i => !i.ag);
+  const ok = g.items.filter(i => i.ag), ko = g.items.filter(i => !i.ag), labels = new Map();
+  g.pool.forEach(a => { let l = fullName(a) + (a.matricule ? ' · ' + a.matricule : ''), k = 2; while (labels.has(l)) l = fullName(a) + ' · ' + (a.matricule || '') + ' #' + (k++); labels.set(l, a); });
   box.innerHTML = `<section class="card"><h3 style="margin-bottom:10px">2. Vérifier avant d’importer</h3>
-    <p><span class="badge ok">${ico('check', 14)} ${ok.length} agent${ok.length > 1 ? 's' : ''} retrouvé${ok.length > 1 ? 's' : ''}</span> <span class="badge ${ko.length ? 'warn' : 'ok'}">${ko.length} non retrouvé${ko.length > 1 ? 's' : ''}</span></p>
-    <p class="sub">Les agents retrouvés sont rangés dans leur division et leur bureau. Importez d’abord la liste déclarative pour que les noms soient connus.</p>
-    <div class="xlwrap" style="max-height:260px;margin-top:12px"><table class="tbl xl"><thead><tr><th class="l">Agent (mise en place)</th><th class="l">Bureau</th><th>État</th></tr></thead><tbody>
-    ${g.items.slice(0, 40).map(i => `<tr style="cursor:default"><td class="l">${esc(i.txt)}</td><td class="l">${esc(i.unit.bur || i.unit.div)}</td><td class="c">${i.ag ? '<span class="badge ok">retrouvé</span>' : '<span class="badge warn">non retrouvé</span>'}</td></tr>`).join('')}</tbody></table></div>
-    ${ko.length ? `<label class="rd sec2" style="display:flex"><input type="checkbox" id="impCreate">Créer aussi les ${ko.length} agents non retrouvés (nom, fonction, bureau)</label>` : ''}
+    <p class="sub" style="margin-bottom:8px">La <b>liste déclarative</b> sert de repère : chaque nom de la mise en place est comparé aux ${g.pool.length} agents de cette liste. Aucun agent n’est créé sans votre accord.</p>
+    <p><span class="badge ok">${ico('check', 14)} ${ok.length} retrouvé${ok.length > 1 ? 's' : ''} dans la liste déclarative</span> <span class="badge ${ko.length ? 'warn' : 'ok'}">${ko.length} à vérifier</span> <span class="badge">${g.unplaced} de la liste déclarative sans affectation</span></p>
+    <p class="sub">Les agents retrouvés sont rangés dans leur division et leur bureau. Les agents de la liste déclarative absents de ce fichier gardent leur fiche et restent sans affectation.</p>
+    ${ko.length ? `<h4 style="margin:14px 0 6px">Agents à vérifier (${ko.length})</h4><p class="sub">Pour chacun, associez-le à l’agent de la liste déclarative, ou créez-le s’il en fait vraiment partie. Sans choix, il n’est pas rangé.</p>
+    <div class="acts" style="margin:8px 0"><button class="btn" id="miSug">Accepter les suggestions</button><button class="btn" id="miRst">Tout ignorer</button></div>
+    <datalist id="miDl">${[...labels.keys()].map(l => `<option value="${esc(l)}"></option>`).join('')}</datalist>
+    <div class="xlwrap" style="max-height:420px"><table class="tbl xl"><thead><tr><th class="l">Nom dans la mise en place</th><th class="l">Bureau</th><th class="l">Que faire ?</th></tr></thead><tbody>
+    ${g.items.map((i, k) => i.ag ? '' : `<tr style="cursor:default"><td class="l">${esc(i.txt)}</td><td class="l">${esc(i.unit.bur || i.unit.div)}</td><td class="l"><select data-mi="${k}" style="max-width:260px"><option value="s">Ne pas ranger</option>${i.cands.map(a => `<option value="l:${a.id}">Associer : ${esc(fullName(a))}${a.grade ? ' (' + esc(canonGrade(a.grade)) + ')' : ''}</option>`).join('')}<option value="m">Chercher dans la liste déclarative…</option><option value="c">Créer un nouvel agent</option></select><input data-mi="${k}" list="miDl" placeholder="Taper un nom…" hidden style="margin-top:6px;width:100%"></td></tr>`).join('')}</tbody></table></div>` : ''}
+    <p class="sub" id="miSum" style="margin-top:10px"></p>
     <div class="acts sec2"><button class="btn primary" data-act="impapply" ${ok.length || ko.length ? '' : 'disabled'}>${ico('check', 18)}Appliquer la mise en place</button></div></section>`;
+  const sum = () => { const a = ko.filter(i => i.act.t === 'link').length, c = ko.filter(i => i.act.t === 'create').length, s = $('#miSum'); if (s) s.textContent = ko.length ? `${ok.length} rangés · ${a} associés · ${c} à créer · ${ko.length - a - c} ignorés` : ''; };
+  box.querySelectorAll('select[data-mi]').forEach(sel => sel.addEventListener('change', () => {
+    const i = g.items[+sel.dataset.mi], inp = sel.parentNode.querySelector('input'), v = sel.value;
+    inp.hidden = v !== 'm'; if (v === 'm') inp.focus();
+    i.act = v === 'c' ? { t: 'create' } : v.startsWith('l:') ? { t: 'link', id: v.slice(2) } : { t: 'skip' }; sum();
+  }));
+  box.querySelectorAll('input[data-mi]').forEach(inp => inp.addEventListener('input', () => { const a = labels.get(inp.value); g.items[+inp.dataset.mi].act = a ? { t: 'link', id: a.id } : { t: 'skip' }; sum(); }));
+  const setAll = sug => box.querySelectorAll('select[data-mi]').forEach(sel => { const i = g.items[+sel.dataset.mi]; sel.value = sug && i.cands.length ? 'l:' + i.cands[0].id : 's'; sel.dispatchEvent(new Event('change')); });
+  const b1 = $('#miSug'), b2 = $('#miRst'); if (b1) b1.onclick = () => setAll(true); if (b2) b2.onclick = () => setAll(false);
+  sum();
 }
 function applyMise() {
-  const g = imp.grid; if (!g) return; const cr = $('#impCreate') && $('#impCreate').checked; let n = 0, c = 0; if (cr) ['liste', 'alpha', 'nu'].forEach(lsBase); const dir = DB.directions[0].name, made = new Map();
+  const g = imp.grid; if (!g) return; let n = 0, l = 0, c = 0, s = 0; const dir = DB.directions[0].name, made = new Map();
+  if (g.items.some(i => !i.ag && i.act && i.act.t === 'create')) ['liste', 'alpha', 'nu'].forEach(lsBase);
+  const place = (a, i) => { a.division = i.unit.div; a.bureau = i.unit.bur; a.updated = Date.now(); if (i.fonc && !a.fonction) a.fonction = i.fonc; if (i.fonc && !a.grade) a.grade = canonGrade(i.fonc); };
   g.items.forEach(i => {
-    if (i.ag) {
-      i.ag.division = i.unit.div; i.ag.bureau = i.unit.bur; i.ag.updated = Date.now();
-      if (i.fonc && !i.ag.fonction) i.ag.fonction = i.fonc; if (i.fonc && !i.ag.grade) i.ag.grade = canonGrade(i.fonc); n++;
-    } else if (cr) {
-      const tkk = [...i.tk].sort().join(' '); if (made.has(tkk)) { const e = made.get(tkk); if (!e.division) { e.division = i.unit.div; e.bureau = i.unit.bur; } return; }
-      const t = i.txt.replace(new RegExp(GRADE_RX.source, 'gi'), ' ').replace(/[\/]/g, ' ').split(/\s+/).filter(Boolean);
-      const na = { id: uid(), photo: '', ls: ['liste', 'alpha', 'nu'], created: Date.now(), updated: Date.now(), nom: t[0] || '', postnom: t[1] || '', prenom: t.slice(2).join(' '), naissance: '', sexe: '', etat_civil: '', diplome: '', matricule: '', acte: '', engagement: '', grade: canonGrade(i.fonc), fonction: i.fonc, direction: dir, division: i.unit.div, bureau: i.unit.bur, salaire: 'Non', salaire_montant: '', prime: 'Non', prime_montant: '', recense: 'Non', prise_en_charge: '', situation: 'Actif', observation: '' }; DB.agents.push(na); made.set(tkk, na); c++;
-    }
+    if (i.ag) { place(i.ag, i); n++; return; }
+    const act = i.act || { t: 'skip' };
+    if (act.t === 'link') { const a = DB.agents.find(x => x.id === act.id); if (a) { place(a, i); l++; } else s++; return; }
+    if (act.t !== 'create') { s++; return; }
+    const tkk = [...i.tk].sort().join(' '); if (made.has(tkk)) { const e = made.get(tkk); if (!e.division) { e.division = i.unit.div; e.bureau = i.unit.bur; } return; }
+    const t = i.txt.replace(new RegExp(GRADE_RX.source, 'gi'), ' ').replace(/[\/]/g, ' ').split(/\s+/).filter(Boolean);
+    const na = { id: uid(), photo: '', ls: ['liste', 'alpha', 'nu'], created: Date.now(), updated: Date.now(), nom: t[0] || '', postnom: t[1] || '', prenom: t.slice(2).join(' '), naissance: '', sexe: '', etat_civil: '', diplome: '', matricule: '', acte: '', engagement: '', grade: canonGrade(i.fonc), fonction: i.fonc, direction: dir, division: i.unit.div, bureau: i.unit.bur, salaire: 'Non', salaire_montant: '', prime: 'Non', prime_montant: '', recense: 'Non', prise_en_charge: '', situation: 'Actif', observation: '' }; DB.agents.push(na); made.set(tkk, na); c++;
   });
-  save(); toast(`Mise en place : ${n} agent(s) rangé(s)${c ? ', ' + c + ' créé(s)' : ''}`); location.hash = '#/mise-en-place'; route();
+  save(); toast(`Mise en place : ${n + l} rangé(s)${l ? ' dont ' + l + ' associé(s) à la main' : ''}${c ? ', ' + c + ' créé(s)' : ''}${s ? ', ' + s + ' ignoré(s)' : ''}`); location.hash = '#/mise-en-place'; route();
 }
 function afterParse() {
   if (!imp) return;
@@ -2575,7 +2598,7 @@ const A = {
   exportall: () => exportTable('agents_DFL_' + today(), ['Nom', 'Postnom', 'Prénom', 'Date de naissance', 'Sexe', 'État civil', 'Diplôme', 'Matricule', 'N° acte d’engagement', 'Date d’engagement', 'Grade', 'Fonction', 'Direction', 'Division', 'Bureau', 'Salaire', 'Prime', 'Prise en charge', 'Situation'],
     DB.agents.map(a => [a.nom, a.postnom, a.prenom, fmtDate(a.naissance), SEX[a.sexe] || '', a.etat_civil, a.diplome, a.matricule, a.acte, fmtDate(a.engagement), a.grade, a.fonction, a.direction, a.division, a.bureau, a.salaire, a.prime, a.prise_en_charge, a.situation])),
   exp: t => exportDoc(t.dataset.k, 'xlsx'),
-  expmenu: t => { const k = t.dataset.k; openModal(`<h3 style="margin-bottom:6px">Exporter</h3><p class="sub" style="margin-bottom:14px">${esc(DOCTITLE[k])} uniquement, avec l’en-tête officiel, mis en forme et prêt à imprimer (A4).</p><div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="expfmt" data-k="${k}" data-f="xlsx">Excel (.xlsx)</button><button class="btn primary" data-act="expfmt" data-k="${k}" data-f="docx">Word (.docx)</button><button class="btn primary" data-act="expfmt" data-k="${k}" data-f="pdf">PDF</button><button class="btn" data-act="expfmt" data-k="${k}" data-f="csv">CSV (données brutes)</button></div><div class="acts" style="margin-top:12px"><button class="btn" data-act="close">Annuler</button></div>`); },
+  expmenu: t => { const k = t.dataset.k; openModal(`<h3 style="margin-bottom:6px">Enregistrer le document</h3><p class="sub" style="margin-bottom:14px">Choisissez le format. ${esc(DOCTITLE[k])} uniquement, avec l’en-tête officiel, mis en forme et prêt à imprimer (A4).</p><div class="acts" style="flex-wrap:wrap;gap:8px"><button class="btn primary" data-act="expfmt" data-k="${k}" data-f="xlsx">Excel (.xlsx)</button><button class="btn primary" data-act="expfmt" data-k="${k}" data-f="docx">Word (.docx)</button><button class="btn primary" data-act="expfmt" data-k="${k}" data-f="pdf">PDF</button><button class="btn" data-act="expfmt" data-k="${k}" data-f="csv">CSV (données brutes)</button></div><div class="acts" style="margin-top:12px"><button class="btn" data-act="close">Annuler</button></div>`); },
   expfmt: async t => { const k = t.dataset.k, f = t.dataset.f; closeModal(); await exportDoc(k, f); },
   template: () => exportTable('modele_agents_DFL', ['Matricule', 'Nom', 'Postnom', 'Prénom', 'Sexe', 'Date de naissance', 'État civil', 'Diplôme', 'N° acte d’engagement', 'Date d’engagement', 'Grade', 'Fonction', 'Direction', 'Division', 'Bureau', 'Salaire', 'Prime', 'Situation'], []),
   openfolder: () => window.dflDesktop && window.dflDesktop.open(),
