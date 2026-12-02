@@ -633,9 +633,13 @@ const defaultOrg = () => ({
   ]
 });
 function secDefault() { return { id: 'sec', kind: 'sec', name: 'Secrétariat de Direction', cd: 'MBUFULI BOKHUAN Patrick Richard', prevu: 24, bureaux: [] }; }
+/* Génération des données : une base enregistrée sans ce repère vient d'une ancienne version et n'est jamais chargée automatiquement. */
+const DATA_GEN = 'g2';
+let LEGACY = null;
+const delVictims = (k, L) => k === 'liste' ? L : L.filter(a => a.org === k || (!a.org && a.ls.length === 1));
 const migrate = d => {
   d.users = d.users || []; d.directions = d.directions || []; d.agents = d.agents || [];
-  d.cadre = d.cadre || []; d.trash = Array.isArray(d.trash) ? d.trash : []; d.meta = d.meta || {}; if (!d.meta.annee) d.meta.annee = new Date().getFullYear();
+  d.cadre = d.cadre || []; d.trash = Array.isArray(d.trash) ? d.trash : []; d.meta = d.meta || {}; d.meta.gen = DATA_GEN; if (!d.meta.annee) d.meta.annee = new Date().getFullYear();
   if (!d.directions.length) d.directions.push({ name: DIRNAME, divisions: [] });
   d.agents.forEach(a => {
     if (!a.direction) a.direction = d.directions[0].name;
@@ -898,7 +902,7 @@ async function exportTable(base, header, rows) {
 const today = () => new Date().toISOString().slice(0, 10);
 
 /* ================= Stockage : fichier dans l'application ================= */
-const DBFILE = 'base_agents.json', AUXFILE = 'base_agents.auto.json';
+const DBFILE = 'base_agents.json', AUXFILE = 'base_agents.auto.json', LEGFILE = 'base_agents.ancienne.json';
 const Store = {
   kind: 'mem', db: null, mem: null, timer: null, busy: false,
   async open() {
@@ -940,6 +944,24 @@ const Store = {
       if (old && Array.isArray(old.agents) && old.agents.length) return old;
     } catch (e) {}
     return null;
+  },
+  async keepLegacy(d) {
+    try {
+      if (this.kind === 'idb') { await new Promise(res => { try { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(d, 'legacy'); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; } catch (e) { res(); } }); }
+      else if (this.kind !== 'mem') await this.writeRaw(LEGFILE, JSON.stringify(d));
+    } catch (e) {}
+  },
+  async getLegacy() {
+    if (this.kind === 'idb') return new Promise(res => { try { const q = this.db.transaction('kv').objectStore('kv').get('legacy'); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); } catch (e) { res(null); } });
+    const t = await this.readRaw(LEGFILE); if (t) { try { const d = JSON.parse(t); if (d && Array.isArray(d.agents)) return d; } catch (e) {} }
+    return await new Promise(res => { try { const r = indexedDB.open('dfl_agents', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); }; r.onsuccess = () => { try { const q = r.result.transaction('kv').objectStore('kv').get('data'); q.onsuccess = () => res(q.result && Array.isArray(q.result.agents) && q.result.agents.length ? q.result : null); q.onerror = () => res(null); } catch (e) { res(null); } }; r.onerror = () => res(null); } catch (e) { res(null); } });
+  },
+  async dropLegacy() {
+    try {
+      if (this.kind === 'idb') await new Promise(res => { try { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').delete('legacy'); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; } catch (e) { res(); } });
+      else { if (this.kind !== 'mem') await this.writeRaw(LEGFILE, ''); await new Promise(res => { try { const r = indexedDB.open('dfl_agents', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); }; r.onsuccess = () => { try { const tx = r.result.transaction('kv', 'readwrite'); tx.objectStore('kv').delete('data'); tx.oncomplete = res; tx.onerror = res; tx.onabort = res; } catch (e) { res(); } }; r.onerror = () => res(); } catch (e) { res(); } }); }
+    } catch (e) {}
+    LEGACY = null;
   },
   set(v) { this.mem = v; clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 350); },
   async flush() {
@@ -1261,7 +1283,7 @@ function pProprio() {
     <form data-f="ownerpw" class="grid"><label>Mot de passe actuel<input name="cur" type="password" autocomplete="off" required></label><label>Nouveau mot de passe (8 caractères minimum, lettres et chiffres)<input name="n1" type="password" minlength="8" autocomplete="new-password" required></label><label>Confirmer<input name="n2" type="password" minlength="8" autocomplete="new-password" required></label><div style="align-self:end"><button class="btn primary">Modifier</button></div></form></section>
   <section class="card sec2"><h3>Journal d’activité</h3><p class="sub" style="margin:6px 0 10px">Connexions, échecs (identifiants inconnus compris), ajouts, modifications et suppressions sur cet appareil.</p><details><summary class="btn sm" style="display:inline-block">Afficher le journal</summary><div class="tw" style="max-height:360px;margin-top:10px"><table class="tbl"><thead><tr><th class="l">Date</th><th class="l">Utilisateur</th><th class="l">Action</th></tr></thead><tbody>${log}</tbody></table></div></details></section>
   <div class="acts" style="margin:6px 0 18px"><button class="btn" data-act="logout">Se déconnecter</button><button class="btn" data-act="lockdev">Verrouiller cet appareil</button></div>
-  <section class="card sec2"><h3>Zone sensible</h3><p class="sub" style="margin:8px 0 12px">Sauvegarde, restauration et effacement des données. Pensez à sauvegarder sur la page <a href="#/base-de-donnees">Base de données</a> avant.</p><div class="acts"><a class="btn" href="#/base-de-donnees">Sauvegarde et restauration</a><button class="btn danger" data-act="wipe">Supprimer tous les agents</button></div></section>`;
+  <section class="card sec2"><h3>Zone sensible</h3><p class="sub" style="margin:8px 0 12px">Sauvegarde, restauration et effacement des données. Pensez à sauvegarder sur la page <a href="#/base-de-donnees">Base de données</a> avant.</p><div class="acts"><a class="btn" href="#/base-de-donnees">Sauvegarde et restauration</a><button class="btn danger" data-act="wipe">Tout supprimer (agents, listes, pièces jointes)</button></div></section>`;
 }
 function pActivate() {
   return `<section class="card narrow"><h2>Créer mon mot de passe</h2><p class="sub" style="margin-bottom:12px">Première connexion, ou mot de passe réinitialisé par le propriétaire : choisissez votre mot de passe personnel (8 caractères minimum, lettres et chiffres).</p>
@@ -1303,7 +1325,9 @@ function pBaseDeDonnees() {
   const sizeKB = Math.max(1, Math.round(JSON.stringify(DB).length / 1024));
   const lastManual = DB.meta.lastBackup ? new Date(DB.meta.lastBackup).toLocaleString('fr-FR') : 'Aucune sauvegarde effectuée';
   const lastAuto = DB.meta.lastAuto || 'Aujourd’hui';
+  const legacyHtml = LEGACY ? `<section class="card sec2"><h3>Ancienne version <span class="badge warn">${LEGACY.n} agent${LEGACY.n > 1 ? 's' : ''}</span></h3><p class="sub" style="margin:8px 0 12px">Des données d’une ancienne version de l’application ont été trouvées sur cet appareil. Elles ne sont <b>pas</b> comptées tant que vous ne les importez pas.</p>${isOwner() ? `<div class="acts"><button class="btn primary" data-act="legacyimport">Importer l’ancienne version</button><button class="btn danger" data-act="legacydrop">Supprimer l’ancienne version</button></div>` : '<p class="muted">Seul le propriétaire peut les importer.</p>'}</section>` : '';
   return `<header class="ph"><div><h2>Base de données & Sauvegardes</h2><p class="sub">Stockage interne de l’appareil, sauvegarde en ligne (Cloud) et conservation en lieu sûr.</p></div></header>
+  ${legacyHtml}
 
   <div class="stats">
     ${stat('users', '', DB.agents.length, 'agents enregistrés')}
@@ -2301,7 +2325,7 @@ function applyMise() {
     if (act.t !== 'create') { s++; return; }
     const tkk = [...i.tk].sort().join(' '); if (made.has(tkk)) { const e = made.get(tkk); if (!e.division) { e.division = i.unit.div; e.bureau = i.unit.bur; } return; }
     const t = i.txt.replace(new RegExp(GRADE_RX.source, 'gi'), ' ').replace(/[\/]/g, ' ').split(/\s+/).filter(Boolean);
-    const na = { id: uid(), photo: '', ls: ['liste', 'alpha', 'nu'], created: Date.now(), updated: Date.now(), nom: t[0] || '', postnom: t[1] || '', prenom: t.slice(2).join(' '), naissance: '', sexe: '', etat_civil: '', diplome: '', matricule: '', acte: '', engagement: '', grade: canonGrade(i.fonc), fonction: i.fonc, direction: dir, division: i.unit.div, bureau: i.unit.bur, salaire: 'Non', salaire_montant: '', prime: 'Non', prime_montant: '', recense: 'Non', prise_en_charge: '', situation: 'Actif', observation: '' }; DB.agents.push(na); made.set(tkk, na); c++;
+    const na = { id: uid(), photo: '', ls: ['liste', 'alpha', 'nu'], org: 'liste', created: Date.now(), updated: Date.now(), nom: t[0] || '', postnom: t[1] || '', prenom: t.slice(2).join(' '), naissance: '', sexe: '', etat_civil: '', diplome: '', matricule: '', acte: '', engagement: '', grade: canonGrade(i.fonc), fonction: i.fonc, direction: dir, division: i.unit.div, bureau: i.unit.bur, salaire: 'Non', salaire_montant: '', prime: 'Non', prime_montant: '', recense: 'Non', prise_en_charge: '', situation: 'Actif', observation: '' }; DB.agents.push(na); made.set(tkk, na); c++;
   });
   save(); toast(`Mise en place : ${n + l} rangé(s)${l ? ' dont ' + l + ' associé(s) à la main' : ''}${c ? ', ' + c + ' créé(s)' : ''}${s ? ', ' + s + ' ignoré(s)' : ''}`); location.hash = '#/mise-en-place'; route();
 }
@@ -2426,9 +2450,9 @@ const A = {
   delimp: async t => {
     if (!canPlace()) return; const k = t.dataset.k;
     if (LSK.includes(k) && lsOn(k)) {
-      const L = DB.agents.filter(a => a.ls && a.ls.includes(k)), V = L.filter(a => a.org === k || (!a.org && a.ls.length === 1));
+      const L = DB.agents.filter(a => a.ls && a.ls.includes(k)), V = delVictims(k, L);
       return openModal(`<div><h3 style="margin:0 0 8px">Supprimer le fichier importé</h3><p class="sub" style="margin:0 0 12px">« ${esc(LNAME[k])} » contient <b>${L.length}</b> agent(s). Que voulez-vous faire ?</p>
-        <div style="display:grid;gap:10px"><button class="btn danger" data-act="delimpgo" data-k="${k}" data-m="all">Supprimer le fichier <b>et ses ${V.length} agent(s)</b></button><p class="muted" style="font-size:12.5px;margin:-4px 0 4px">Les agents créés par ce fichier sont retirés de toutes les listes et placés dans la corbeille (restaurables 30 jours). Utilisez ceci quand les noms importés sont incorrects.</p>
+        <div style="display:grid;gap:10px"><button class="btn danger" data-act="delimpgo" data-k="${k}" data-m="all">Supprimer le fichier <b>et ses ${V.length} agent(s)</b></button><p class="muted" style="font-size:12.5px;margin:-4px 0 4px">${k === 'liste' ? 'La liste déclarative revient à zéro : tous ses agents sont retirés de toutes les listes (mise en place comprise) et placés dans la corbeille (restaurables 30 jours).' : 'Les agents créés par ce fichier sont retirés de toutes les listes et placés dans la corbeille (restaurables 30 jours). Utilisez ceci quand les noms importés sont incorrects.'}</p>
         <button class="btn" data-act="delimpgo" data-k="${k}" data-m="list">Retirer seulement la liste</button><p class="muted" style="font-size:12.5px;margin:-4px 0 4px">Les agents restent enregistrés ; ils sont retrouvables dans « Compléter et gérer » (filtre « Hors de toute liste »).</p>
         <button class="btn" data-act="dupcancel">Annuler</button></div></div>`);
     }
@@ -2520,7 +2544,7 @@ const A = {
   },
   delimpgo: t => {
     if (!canPlace()) return; const k = t.dataset.k, m = t.dataset.m, L = DB.agents.filter(a => a.ls && a.ls.includes(k)); Snap.put('Avant suppression de la liste');
-    const V = m === 'all' ? L.filter(a => a.org === k || (!a.org && a.ls.length === 1)) : [], vs = new Set(V.map(a => a.id));
+    const V = m === 'all' ? delVictims(k, L) : [], vs = new Set(V.map(a => a.id));
     L.forEach(a => { if (!vs.has(a.id)) { a.ls = a.ls.filter(z => z !== k); a.updated = Date.now(); } }); if (V.length) toTrash(V.map(a => a.id));
     lsMark(k); closeModal(); audit('Fichier importé supprimé', LNAME[k] + ' : ' + V.length + ' agent(s) supprimé(s), ' + (L.length - V.length) + ' retiré(s) de la liste'); toast(V.length ? V.length + ' agent(s) mis à la corbeille' : 'Liste retirée'); route();
   },
@@ -2602,7 +2626,21 @@ const A = {
   expfmt: async t => { const k = t.dataset.k, f = t.dataset.f; closeModal(); await exportDoc(k, f); },
   template: () => exportTable('modele_agents_DFL', ['Matricule', 'Nom', 'Postnom', 'Prénom', 'Sexe', 'Date de naissance', 'État civil', 'Diplôme', 'N° acte d’engagement', 'Date d’engagement', 'Grade', 'Fonction', 'Direction', 'Division', 'Bureau', 'Salaire', 'Prime', 'Situation'], []),
   openfolder: () => window.dflDesktop && window.dflDesktop.open(),
-  wipe: async () => { if (!isOwner()) return; if (!DB.agents.length) return toast('Aucun agent à supprimer'); if ((await ask(`Cette action est définitive. Tapez SUPPRIMER pour effacer les ${DB.agents.length} agents :`)) === 'SUPPRIMER') { Snap.put('Avant suppression de tous les agents'); DB.agents = []; audit('Tous les agents supprimés'); toast('Tous les agents ont été supprimés'); route(); } },
+  wipe: async () => {
+    if (!isOwner()) return; const n = DB.agents.length, ctl = DB.ctl || {};
+    if (!n && !DB.trash.length && !Object.keys(ctl.lsx || {}).length) return toast('Aucune donnée à supprimer');
+    if ((await ask(`Cette action supprime tout : les ${n} agents, la corbeille, les pièces jointes et toutes les listes importées (liste déclarative, mise en place, etc.), qui reviennent à zéro. Tapez SUPPRIMER pour confirmer :`)) !== 'SUPPRIMER') return;
+    await Snap.put('Avant suppression de toutes les données');
+    try { const all = await Docs.all(); if (all.length) await Docs.del(all.map(x => x.id)); } catch (e) {}
+    DB.agents = []; DB.trash = []; DB.ctl = DB.ctl || {}; DB.ctl.lsx = {}; DB.meta.conflicts = [];
+    audit('Toutes les données supprimées', n + ' agents, corbeille, pièces jointes et listes'); save(); await Store.flush(); toast('Tout a été supprimé : les listes sont à zéro'); location.hash = '#/accueil'; route();
+  },
+  legacyimport: async () => {
+    if (!isOwner() || !LEGACY) return; const d = await Store.getLegacy(); if (!d) { LEGACY = null; return route(); }
+    if (!confirm(`Importer les ${d.agents.length} agents de l’ancienne version ? Les données actuelles seront remplacées (une copie de sécurité est conservée).`)) return;
+    await restoreDB(d, 'Ancienne version importée'); save(); await Store.dropLegacy(); toast('Ancienne version importée'); route();
+  },
+  legacydrop: async () => { if (!isOwner() || !LEGACY) return; if (!confirm('Supprimer définitivement les données de l’ancienne version trouvées sur cet appareil ?')) return; await Store.dropLegacy(); toast('Ancienne version supprimée'); route(); },
   enplace: t => { const L = sortAgents(DB.agents.filter(a => a.direction === t.dataset.dir && (a.division || '') === t.dataset.div && norm(a.grade || 'Grade non renseigné') === norm(t.dataset.grade)), 'hier'); openModal(`<h3 style="margin-bottom:12px">${esc(t.dataset.grade)}</h3><p class="sub" style="margin-bottom:12px">${esc(t.dataset.div || 'Sans division')} — ${L.length} agent${L.length > 1 ? 's' : ''}</p><div class="alist">${L.map(agentRow).join('')}</div><div class="acts" style="margin-top:14px"><button class="btn" data-act="close">Fermer</button></div>`); },
   cadrerm: t => { DB.cadre = DB.cadre.filter(c => c.id !== t.dataset.id); save(); renderCadre(); },
   impapply: () => {
@@ -2868,11 +2906,16 @@ const bump = () => { return;  clearTimeout(idle); if (session) idle = setTimeout
 (async () => {
   await Store.open();
   let d = await Store.get();
+  if (d && Array.isArray(d.agents) && !(d.meta && d.meta.gen === DATA_GEN)) { /* données d'une ancienne version : mises de côté, jamais comptées */
+    if (d.agents.length || (d.users || []).length) { await Store.keepLegacy(d); LEGACY = { n: d.agents.length }; }
+    d = null;
+  } else if (!d) { const lg = await Store.getLegacy(); if (lg && lg.agents.length) LEGACY = { n: lg.agents.length }; }
   DB = (d && Array.isArray(d.agents)) ? migrate(d) : seed();
   if ((Store.kind === 'native' || Store.kind === 'desktop') && DB.meta.lastAuto !== today()) { try { await Store.writeRaw(AUXFILE, JSON.stringify(DB)); DB.meta.lastAuto = today(); } catch (e) {} save(); }
   Store.set(DB); Sync.start();
   try { const s = localStorage.getItem('dfl_s') || sessionStorage.getItem('dfl_s'); if (s) { const x = JSON.parse(s); if (x.role === 'owner' || DB.users.some(u => u.id === x.id)) session = x; } } catch (e) {}
   route(); bump(); AutoLock.init(); setTimeout(() => Snap.daily(), 6000);
+  if (LEGACY) setTimeout(() => toast(`Données d’une ancienne version détectées (${LEGACY.n} agents) : elles ne sont pas utilisées. Pour les reprendre : Base de données › Ancienne version.`), 1500);
 })();
 })();
 </script>
