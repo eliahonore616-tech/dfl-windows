@@ -295,7 +295,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:13px}
 .tbl.xl thead th.t.lft{text-align:left}
 @media (max-width:760px){.tbl .s2,.tbl.xl td.s2,.tbl.xl th.s2{position:static;min-width:200px;left:auto}.tbl .s1,.tbl.xl td.s1,.tbl.xl th.s1{min-width:40px}.tbl.xl td,.tbl.xl th{font-size:14px}}
 body.priv #app{filter:blur(22px);pointer-events:none}
-.tbl.xl tr.nw td{background:#ecfdf3}.tbl.xl tr.nw td.s2,.tbl.xl tr.nw td.s1{background:#ecfdf3}.nwb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:#16a34a;color:#fff;font-size:10px;font-weight:800;vertical-align:middle}
+.tbl.xl tr.nw td{background:#ecfdf3}.tbl.xl tr.nw td.s2,.tbl.xl tr.nw td.s1{background:#ecfdf3}@media screen and (prefers-color-scheme:dark){.tbl.xl tr.nw td,.tbl.xl tr.nw td.s2,.tbl.xl tr.nw td.s1{background:#0E2F25;color:#EAF1FF}}.nwb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:#16a34a;color:#fff;font-size:10px;font-weight:800;vertical-align:middle}
 .tbl.xl.editing th{white-space:nowrap}.tbl.xl.editing th input{min-width:120px;width:calc(100% - 34px);display:inline-block;font-weight:700}.tbl.xl.editing td input{min-width:110px;width:100%}.tbl.xl.editing th .btn{padding:0 8px;min-height:30px;margin-left:4px;vertical-align:middle}.xl td input[data-org=burname]{width:calc(100% - 42px);display:inline-block;vertical-align:middle}
 .tbl.xl input{margin:0;min-height:32px;padding:3px 8px;font-size:13px;min-width:190px;border-radius:6px}
 .stk{position:sticky;left:0;width:min(900px,calc(100vw - 48px));text-align:center}
@@ -1133,7 +1133,8 @@ function audit(action, detail) {
 const lockInfo = () => { try { return JSON.parse(localStorage.getItem('dfl_lk') || '{"n":0,"until":0}'); } catch (e) { return { n: 0, until: 0 }; } };
 const lockSet = o => { try { localStorage.setItem('dfl_lk', JSON.stringify(o)); } catch (e) {} };
 
-const APP_VERSION = '4.7.0';
+const APP_VERSION = '4.8.0';
+const idTaken = (name, id) => ['propriétaire', 'proprietaire'].includes(name.toLowerCase()) || DB.users.some(x => x.id !== id && x.username.toLowerCase() === name.toLowerCase());
 let session = null, nextRoute = '', formPhoto = '', afterRoute = null, imp = null;
 const ui = { dir: '', q: '', div: '', sit: '', sort: 'hier', max: 100 };
 const seed = () => migrate({
@@ -1249,7 +1250,7 @@ const canPlace = () => !!session && ['owner', 'admin', 'cd'].includes(session.ro
 const LICENSE_TEXT = "LICENCE LOGICIELLE PROPRIÉTAIRE — TOUS DROITS RÉSERVÉS\n=======================================================\n\nLogiciel : « Gestion des agents DSFL » (application web, application Windows et application Android)\nAuteur et titulaire des droits : DSFL\nCopyright © 2026 DSFL. Tous droits réservés.\n\n1. PROPRIÉTÉ\n   Le logiciel, son code source (HTML, JavaScript, CSS, scripts de construction et de configuration),\n   ses icônes, sa conception, ses textes et sa documentation sont la propriété exclusive de l'auteur.\n   Aucun droit de propriété n'est cédé par la remise d'une copie du logiciel.\n\n2. UTILISATION AUTORISÉE\n   L'utilisation du logiciel n'est permise qu'aux personnes ou organisations autorisées par l'auteur,\n   par écrit, et uniquement dans les limites de cette autorisation.\n\n3. INTERDICTIONS\n   Sans autorisation écrite préalable de l'auteur, il est interdit de :\n   a) copier, reproduire, publier ou distribuer le logiciel ou une partie de son code source ;\n   b) modifier le logiciel, en créer des œuvres dérivées ou l'intégrer à un autre produit ;\n   c) vendre, louer, prêter, sous-licencier ou mettre le logiciel à la disposition de tiers ;\n   d) décompiler, désassembler, désobfusquer ou tenter d'extraire ou de reconstituer le code source ;\n   e) supprimer ou modifier les mentions de droits d'auteur, les en-têtes et la présente licence ;\n   f) contourner les protections, les droits d'accès ou les mécanismes de verrouillage du logiciel.\n\n4. DONNÉES\n   Les données saisies dans le logiciel (agents, listes, pièces jointes) restent la propriété de\n   l'organisation qui les a saisies. La présente licence ne porte que sur le logiciel.\n\n5. ABSENCE DE GARANTIE\n   Le logiciel est fourni « tel quel », sans garantie d'aucune sorte. L'auteur ne peut être tenu\n   responsable des pertes de données ou des dommages résultant de l'utilisation du logiciel.\n   Il est recommandé de faire des sauvegardes régulières.\n\n6. SANCTIONS\n   Toute utilisation non autorisée peut donner lieu à des poursuites civiles et pénales\n   conformément à la législation applicable en République démocratique du Congo.";
 const isRO = () => !!session && session.role === 'lecteur';
 const RO_ACTS = new Set(['close', 'exp', 'fiche', 'lbxclose', 'lbxdl', 'docview', 'lockout', 'logout', 'more', 'moreall', 'print', 'pdf', 'pw', 'gate', 'login', 'ownerlogin', 'unlock', 'openfolder', 'licence', 'tour', 'tournext', 'tourskip', 'dupcancel']);
-const RO_FORMS = new Set(['gate', 'login', 'ownerlogin', 'pw', 'unlock']);
+const RO_FORMS = new Set(['gate', 'login', 'ownerlogin', 'pw', 'ident', 'unlock']);
 const isOwner = () => !!session && session.role === 'owner';
 const isAdm = () => !!session && ['owner', 'admin'].includes(session.role);
 
@@ -1287,7 +1288,8 @@ function pProprio() {
 }
 function pActivate() {
   return `<section class="card narrow"><h2>Créer mon mot de passe</h2><p class="sub" style="margin-bottom:12px">Première connexion, ou mot de passe réinitialisé par le propriétaire : choisissez votre mot de passe personnel (8 caractères minimum, lettres et chiffres).</p>
-    <form data-f="activate"><label>Identifiant<input name="u" autocapitalize="none" autocomplete="username" required></label>
+    <form data-f="activate"><label>Identifiant reçu (ex. Adm1)<input name="u" autocapitalize="none" autocomplete="off" required></label>
+    <label>Votre identifiant personnel (nom, email…)<input name="nu" autocapitalize="none" autocomplete="username" maxlength="60" placeholder="Laisser vide pour garder l’actuel"></label>
     <label>Nouveau mot de passe (8 caractères minimum, lettres et chiffres)<input name="n1" type="password" minlength="8" autocomplete="new-password" required></label>
     <label>Confirmer le mot de passe<input name="n2" type="password" minlength="8" autocomplete="new-password" required></label>
     <button class="btn primary">Créer et me connecter</button></form>
@@ -1314,7 +1316,10 @@ function pLogin() {
 function pCompte() {
   if (isOwner()) return '<section class="card narrow"><h2>Mon mot de passe</h2><p class="sub">Le propriétaire modifie son mot de passe dans son <a href="#/proprietaire">Espace propriétaire</a>.</p><div class="acts" style="margin-top:16px"><button class="btn danger" data-act="logout">Se déconnecter</button></div></section>' + lockCard();
   return `<section class="card narrow"><h2>Mon mot de passe</h2><p class="sub">Connecté en tant que <b>${esc(session.username)}</b></p>
-    <form data-f="pw"><label>Mot de passe actuel<input name="old" type="password" autocomplete="current-password" required></label>
+    <form data-f="ident"><label>Nouvel identifiant (nom, email…)<input name="nu" autocapitalize="none" maxlength="60" required></label>
+    <label>Mot de passe actuel<input name="cur" type="password" autocomplete="current-password" required></label>
+    <button class="btn primary">Changer mon identifiant</button></form>
+    <form data-f="pw" style="margin-top:20px"><label>Mot de passe actuel<input name="old" type="password" autocomplete="current-password" required></label>
     <label>Nouveau mot de passe (8 caractères minimum, lettres et chiffres)<input name="n1" type="password" autocomplete="new-password" minlength="8" required></label>
     <label>Confirmer le nouveau mot de passe<input name="n2" type="password" autocomplete="new-password" minlength="8" required></label>
     <button class="btn primary">Enregistrer le mot de passe</button></form><div class="acts" style="margin-top:16px"><button class="btn danger" data-act="logout">Se déconnecter</button></div></section>${lockCard()}`;
@@ -2707,7 +2712,10 @@ const F = {
     if (u.pass) return toast('Ce compte a déjà un mot de passe. Si vous l’avez perdu, demandez au propriétaire de le réinitialiser.', true);
     if (u.blocked || (DB.ctl && DB.ctl.locked)) return toast('Ce compte est bloqué par le propriétaire.', true);
     if (f.n1.value !== f.n2.value) return toast('Les deux mots de passe sont différents', true);
-    if (!strongPw(f.n1.value, u.username)) return toast(PWMSG, true);
+    const nu = f.nu.value.trim() || u.username;
+    if (idTaken(nu, u.id)) return toast('Cet identifiant est déjà utilisé', true);
+    if (!strongPw(f.n1.value, nu)) return toast(PWMSG, true);
+    if (nu !== u.username) { audit('Identifiant modifié', u.username + ' → ' + nu); u.username = nu; }
     u.pass = await makePass(f.n1.value); u.tmp = false; audit('Mot de passe créé', u.username);
     session = { id: u.id, username: u.username, role: u.role, mustChange: false };
     try { localStorage.setItem('dfl_s', JSON.stringify(session)); } catch (e) {}
@@ -2754,6 +2762,16 @@ const F = {
     try { localStorage.setItem('dfl_s', JSON.stringify(session)); if (f.remember && !f.remember.checked) { localStorage.removeItem('dfl_s'); sessionStorage.setItem('dfl_s', JSON.stringify(session)); } } catch (e) {}
     audit('Connexion'); 
     const n = user.tmp ? 'compte' : (nextRoute || 'accueil'); nextRoute = ''; location.hash = '#/' + n; route();
+  },
+  async ident(f) {
+    const user = DB.users.find(x => x.id === session.id), nu = f.nu.value.trim();
+    if (!user || !nu) return;
+    if (!(await checkPass(user, f.cur.value))) return toast('Le mot de passe actuel est incorrect', true);
+    if (idTaken(nu, user.id)) return toast('Cet identifiant est déjà utilisé', true);
+    audit('Identifiant modifié', user.username + ' → ' + nu);
+    user.username = session.username = nu; save();
+    try { const k = localStorage.getItem('dfl_s') ? localStorage : sessionStorage; k.setItem('dfl_s', JSON.stringify(session)); } catch (e) {}
+    toast('Identifiant modifié'); route();
   },
   async pw(f) {
     const user = DB.users.find(x => x.id === session.id);
