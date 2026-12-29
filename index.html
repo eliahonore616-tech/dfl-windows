@@ -295,7 +295,7 @@ table.xl{border-collapse:collapse;width:100%;font-size:13px}
 .tbl.xl thead th.t.lft{text-align:left}
 @media (max-width:760px){.tbl .s2,.tbl.xl td.s2,.tbl.xl th.s2{position:static;min-width:200px;left:auto}.tbl .s1,.tbl.xl td.s1,.tbl.xl th.s1{min-width:40px}.tbl.xl td,.tbl.xl th{font-size:14px}}
 body.priv #app{filter:blur(22px);pointer-events:none}
-.tbl.xl tr.nw td{background:#ecfdf3}.tbl.xl tr.nw td.s2,.tbl.xl tr.nw td.s1{background:#ecfdf3}@media screen and (prefers-color-scheme:dark){.tbl.xl tr.nw td,.tbl.xl tr.nw td.s2,.tbl.xl tr.nw td.s1{background:#0E2F25;color:#EAF1FF}}.nwb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:#16a34a;color:#fff;font-size:10px;font-weight:800;vertical-align:middle}
+.tbl.xl tr.nw td,.tbl.xl tr.nw td.s2,.tbl.xl tr.nw td.s1{background:var(--card);color:var(--ink)}.nwb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:99px;background:#1565D8;color:#fff;font-size:10px;font-weight:800;vertical-align:middle}
 .tbl.xl.editing th{white-space:nowrap}.tbl.xl.editing th input{min-width:120px;width:calc(100% - 34px);display:inline-block;font-weight:700}.tbl.xl.editing td input{min-width:110px;width:100%}.tbl.xl.editing th .btn{padding:0 8px;min-height:30px;margin-left:4px;vertical-align:middle}.xl td input[data-org=burname]{width:calc(100% - 42px);display:inline-block;vertical-align:middle}
 .tbl.xl input{margin:0;min-height:32px;padding:3px 8px;font-size:13px;min-width:190px;border-radius:6px}
 .stk{position:sticky;left:0;width:min(900px,calc(100vw - 48px));text-align:center}
@@ -634,7 +634,7 @@ const defaultOrg = () => ({
 });
 function secDefault() { return { id: 'sec', kind: 'sec', name: 'Secrétariat de Direction', cd: 'MBUFULI BOKHUAN Patrick Richard', prevu: 24, bureaux: [] }; }
 /* Génération des données : une base enregistrée sans ce repère vient d'une ancienne version et n'est jamais chargée automatiquement. */
-const DATA_GEN = 'g2';
+const DATA_GEN = 'g3';
 let LEGACY = null;
 const delVictims = (k, L) => k === 'liste' ? L : L.filter(a => a.org === k || (!a.org && a.ls.length === 1));
 const migrate = d => {
@@ -1133,7 +1133,7 @@ function audit(action, detail) {
 const lockInfo = () => { try { return JSON.parse(localStorage.getItem('dfl_lk') || '{"n":0,"until":0}'); } catch (e) { return { n: 0, until: 0 }; } };
 const lockSet = o => { try { localStorage.setItem('dfl_lk', JSON.stringify(o)); } catch (e) {} };
 
-const APP_VERSION = '4.8.0';
+const APP_VERSION = '5.0.0';
 const idTaken = (name, id) => ['propriétaire', 'proprietaire'].includes(name.toLowerCase()) || DB.users.some(x => x.id !== id && x.username.toLowerCase() === name.toLowerCase());
 let session = null, nextRoute = '', formPhoto = '', afterRoute = null, imp = null;
 const ui = { dir: '', q: '', div: '', sit: '', sort: 'hier', max: 100 };
@@ -1201,7 +1201,6 @@ function shell(inner, name) {
   if (isAdm() && DB.agents.length && (!DB.meta.lastBackup || Date.now() - DB.meta.lastBackup > 14 * 864e5))
     banners.push(`<div class="warn">${ico('alert', 20)}<span>Aucune sauvegarde téléchargée depuis plus de 14 jours. <a href="#/base-de-donnees">Sauvegarder la base de données</a></span></div>`);
   { const up = DB.ctl && DB.ctl.update; if (session && up && up.v && verGt(up.v, APP_VERSION)) banners.push(`<div class="warn">${ico('alert', 20)}<span>Nouvelle version <b>${esc(up.v)}</b> disponible${up.note ? ' : ' + esc(up.note) : ''}. ${up.u ? `<a href="${esc(up.u)}" target="_blank" rel="noopener">Télécharger</a>` : 'Contactez le propriétaire.'}</span></div>`); }
-  if (isAdm() && name !== 'stats') { const R = retraites(), k = R.passe.length + R.an.length; if (k) banners.push(`<div class="warn">${ico('alert', 20)}<span><b>${k}</b> agent(s) ont atteint ou atteindront l’âge de la retraite cette année. <a href="#/stats">Voir la liste</a></span></div>`); }
   return `<header class="top"><a class="brand" href="#/accueil">${MARK}<span><b>DSFL</b><small>Gestion des agents</small></span></a>${Sync.chip()}${session ? `<a class="ava" href="#/compte" aria-label="Mon compte">${esc(session.username[0].toUpperCase())}</a><a class="ib" href="#/aide" aria-label="Aide" title="Aide" style="color:#fff;border:1px solid rgba(255,255,255,.35);display:grid;place-items:center;font-weight:700;text-decoration:none">?</a><button class="ib" data-act="logout" aria-label="Se déconnecter" title="Se déconnecter" style="color:#fff;border:1px solid rgba(255,255,255,.45);border-radius:10px;min-width:38px;min-height:38px;display:grid;place-items:center;background:transparent">${ico('logout', 20)}</button>` : '<a class="btn sm" href="#/login" style="min-height:34px">Connexion</a>'}</header>
   <aside class="side"><a class="brand" href="#/accueil">${MARK}<span><b>DSFL</b><small>Gestion des agents</small></span></a><nav aria-label="Navigation principale">${side}</nav>${who}</aside>
   <main>${banners.join('')}${inner}</main>${bn}`;
@@ -1250,7 +1249,7 @@ const canPlace = () => !!session && ['owner', 'admin', 'cd'].includes(session.ro
 const LICENSE_TEXT = "LICENCE LOGICIELLE PROPRIÉTAIRE — TOUS DROITS RÉSERVÉS\n=======================================================\n\nLogiciel : « Gestion des agents DSFL » (application web, application Windows et application Android)\nAuteur et titulaire des droits : DSFL\nCopyright © 2026 DSFL. Tous droits réservés.\n\n1. PROPRIÉTÉ\n   Le logiciel, son code source (HTML, JavaScript, CSS, scripts de construction et de configuration),\n   ses icônes, sa conception, ses textes et sa documentation sont la propriété exclusive de l'auteur.\n   Aucun droit de propriété n'est cédé par la remise d'une copie du logiciel.\n\n2. UTILISATION AUTORISÉE\n   L'utilisation du logiciel n'est permise qu'aux personnes ou organisations autorisées par l'auteur,\n   par écrit, et uniquement dans les limites de cette autorisation.\n\n3. INTERDICTIONS\n   Sans autorisation écrite préalable de l'auteur, il est interdit de :\n   a) copier, reproduire, publier ou distribuer le logiciel ou une partie de son code source ;\n   b) modifier le logiciel, en créer des œuvres dérivées ou l'intégrer à un autre produit ;\n   c) vendre, louer, prêter, sous-licencier ou mettre le logiciel à la disposition de tiers ;\n   d) décompiler, désassembler, désobfusquer ou tenter d'extraire ou de reconstituer le code source ;\n   e) supprimer ou modifier les mentions de droits d'auteur, les en-têtes et la présente licence ;\n   f) contourner les protections, les droits d'accès ou les mécanismes de verrouillage du logiciel.\n\n4. DONNÉES\n   Les données saisies dans le logiciel (agents, listes, pièces jointes) restent la propriété de\n   l'organisation qui les a saisies. La présente licence ne porte que sur le logiciel.\n\n5. ABSENCE DE GARANTIE\n   Le logiciel est fourni « tel quel », sans garantie d'aucune sorte. L'auteur ne peut être tenu\n   responsable des pertes de données ou des dommages résultant de l'utilisation du logiciel.\n   Il est recommandé de faire des sauvegardes régulières.\n\n6. SANCTIONS\n   Toute utilisation non autorisée peut donner lieu à des poursuites civiles et pénales\n   conformément à la législation applicable en République démocratique du Congo.";
 const isRO = () => !!session && session.role === 'lecteur';
 const RO_ACTS = new Set(['close', 'exp', 'fiche', 'lbxclose', 'lbxdl', 'docview', 'lockout', 'logout', 'more', 'moreall', 'print', 'pdf', 'pw', 'gate', 'login', 'ownerlogin', 'unlock', 'openfolder', 'licence', 'tour', 'tournext', 'tourskip', 'dupcancel']);
-const RO_FORMS = new Set(['gate', 'login', 'ownerlogin', 'pw', 'ident', 'unlock']);
+const RO_FORMS = new Set(['gate', 'login', 'ownerlogin', 'pw', 'ident', 'unlock', 'activate']);
 const isOwner = () => !!session && session.role === 'owner';
 const isAdm = () => !!session && ['owner', 'admin'].includes(session.role);
 
@@ -1287,10 +1286,11 @@ function pProprio() {
   <section class="card sec2"><h3>Zone sensible</h3><p class="sub" style="margin:8px 0 12px">Sauvegarde, restauration et effacement des données. Pensez à sauvegarder sur la page <a href="#/base-de-donnees">Base de données</a> avant.</p><div class="acts"><a class="btn" href="#/base-de-donnees">Sauvegarde et restauration</a><button class="btn danger" data-act="wipe">Tout supprimer (agents, listes, pièces jointes)</button></div></section>`;
 }
 function pActivate() {
-  return `<section class="card narrow"><h2>Créer mon mot de passe</h2><p class="sub" style="margin-bottom:12px">Première connexion, ou mot de passe réinitialisé par le propriétaire : choisissez votre mot de passe personnel (8 caractères minimum, lettres et chiffres).</p>
-    <form data-f="activate"><label>Identifiant reçu (ex. Adm1)<input name="u" autocapitalize="none" autocomplete="off" required></label>
-    <label>Votre identifiant personnel (nom, email…)<input name="nu" autocapitalize="none" autocomplete="username" maxlength="60" placeholder="Laisser vide pour garder l’actuel"></label>
-    <label>Nouveau mot de passe (8 caractères minimum, lettres et chiffres)<input name="n1" type="password" minlength="8" autocomplete="new-password" required></label>
+  return `<section class="card narrow"><h2>Créer un compte Adm</h2><p class="sub" style="margin-bottom:12px">Le propriétaire saisit son mot de passe et choisit le type d’utilisateur. L’utilisateur choisit ensuite son identifiant et son mot de passe.</p>
+    <form data-f="activate"><label>Mot de passe propriétaire<input name="o" type="password" autocomplete="off" required></label>
+    <label>Type d’utilisateur<select name="r" required><option value="">Choisir…</option>${['admin', 'cd', 'cb'].map(r => `<option value="${r}">${ROLES[r]}</option>`).join('')}</select></label>
+    <label>Identifiant au choix (nom, email…)<input name="nu" autocapitalize="none" autocomplete="username" maxlength="60" required></label>
+    <label>Mot de passe (8 caractères minimum, lettres et chiffres)<input name="n1" type="password" minlength="8" autocomplete="new-password" required></label>
     <label>Confirmer le mot de passe<input name="n2" type="password" minlength="8" autocomplete="new-password" required></label>
     <button class="btn primary">Créer et me connecter</button></form>
     <p class="sub" style="text-align:center;margin-top:12px"><a href="#/login">Retour à la connexion</a></p></section>`;
@@ -1309,7 +1309,7 @@ function pLogin() {
     <label>Mot de passe<input name="p" type="password" autocomplete="current-password" required></label>
     <label class="rem"><input type="checkbox" name="remember" checked> Rester connecté sur cet appareil</label>
     <button class="btn primary">Se connecter</button></form>
-    <p class="sub" style="margin-top:18px;text-align:center">Première connexion ou mot de passe oublié ? <a class="lk2" href="#/activer">Créer mon mot de passe</a></p>
+    <p class="sub" style="margin-top:18px;text-align:center">Pas encore de compte ? <a class="lk2" href="#/activer">Créer un compte Adm</a></p>
     <p class="sub" style="text-align:center;margin-top:8px"><a href="#/proprietaire" style="font-weight:400">Espace propriétaire</a></p>
     <p class="sub" style="text-align:center;margin-top:16px;font-size:12px">Gestion des agents — Direction de Suivi des Finances Locales · version ${APP_VERSION}<br>© 2026 DSFL · <a href="#" data-act="licence">Licence</a></p></section>`;
 }
@@ -1482,23 +1482,23 @@ async function fillSnaps() {
 const AutoLock = {
   min: 15, last: Date.now(), on: false,
   init() {
-    try { const v = localStorage.getItem('dfl_lockmin'); if (v !== null) this.min = +v || 0; } catch (e) {}
-    ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { if (!this.on) this.last = Date.now(); }, { passive: true, capture: true }));
+    try { const t = +localStorage.getItem('dfl_last'); if (t) this.last = t; } catch (e) {}
+    ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(ev => addEventListener(ev, () => { this.tick(); if (!this.on) { this.last = Date.now(); try { localStorage.setItem('dfl_last', this.last); } catch (e) {} } }, { passive: true, capture: true }));
     setInterval(() => this.tick(), 15000); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.tick(); });
+    this.tick();
   },
   tick() { if (!session || !this.min || this.on) return; if (Date.now() - this.last > this.min * 60000) this.show(); },
   show() {
     this.on = true; const d = document.createElement('div'); d.id = 'lockov'; d.className = 'lockov authbg';
     d.innerHTML = `<section class="card narrow" style="width:100%"><div class="lockhead"><span class="lk">${ico('key', 26)}</span></div><h2 style="text-align:center">Session verrouillée</h2>
-      <p class="sub" style="text-align:center;margin-bottom:12px">Pour votre sécurité, l’application s’est verrouillée après ${this.min} minutes d’inactivité. Connecté : <b>${esc(session.username)}</b></p>
-      <form data-f="unlock"><label>Mot de passe<input name="p" type="password" autocomplete="current-password" required></label><button class="btn primary">Déverrouiller</button></form>
+      <p class="sub" style="text-align:center;margin-bottom:12px">Pour votre sécurité, l’application s’est verrouillée après ${this.min} minutes d’inactivité.</p>
+      <form data-f="unlock">${session.role === 'owner' ? '' : '<label>Identifiant<input name="u" autocapitalize="none" autocomplete="username" required></label>'}<label>Mot de passe<input name="p" type="password" autocomplete="current-password" required></label><button class="btn primary">Déverrouiller</button></form>
       <p class="sub" style="text-align:center;margin-top:12px"><a href="#" data-act="lockout">Se déconnecter</a></p></section>`;
     document.body.appendChild(d); eyes(d); const i = d.querySelector('input'); if (i) i.focus();
   },
   off() { const d = $('#lockov'); if (d) d.remove(); this.on = false; this.last = Date.now(); }
 };
-const lockCard = () => `<section class="card narrow sec2"><h3>Verrouillage automatique</h3><p class="sub" style="margin:6px 0 10px">Sur cet appareil, l’application se verrouille après un temps d’inactivité et demande votre mot de passe.</p>
-  <label>Verrouiller après<select id="lockSel">${[[0, 'Jamais'], [5, '5 minutes'], [10, '10 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 heure']].map(([v, l]) => `<option value="${v}" ${v === AutoLock.min ? 'selected' : ''}>${l}</option>`).join('')}</select></label></section>`;
+const lockCard = () => `<section class="card narrow sec2"><h3>Verrouillage automatique</h3><p class="sub" style="margin:6px 0">L’application se verrouille après 15 minutes d’inactivité.</p></section>`;
 
 /* ================= Pièces jointes (stockées sur l'appareil) ================= */
 const Docs = {
@@ -1553,7 +1553,7 @@ function quality() {
     { k: 'dupmat', t: 'Matricules en double', d: 'Plusieurs agents portent le même numéro matricule.', L: dupGroups('mat').flat() },
     { k: 'dup', t: 'Noms en double', d: 'Même nom, postnom et prénom : doublon possible (ou homonymes).', L: dupGroups('name').flat() },
     { t: 'Matricule mal formé', d: 'Le matricule contient des lettres ou des caractères inattendus.', L: DB.agents.filter(a => isMat(a.matricule) && /[^\d.\s]/.test(a.matricule)) },
-    { k: 'naissance', t: 'Date de naissance manquante ou invalide', d: 'Nécessaire pour l’âge et la retraite.', L: DB.agents.filter(a => !isoOK(a.naissance) || age(a.naissance) == null) },
+    { k: 'naissance', t: 'Date de naissance manquante ou invalide', d: 'Nécessaire pour calculer l’âge.', L: DB.agents.filter(a => !isoOK(a.naissance) || age(a.naissance) == null) },
     { k: 'sexe', t: 'Sexe non renseigné', d: '', L: DB.agents.filter(a => !a.sexe) },
     { t: 'Grade non renseigné', d: '', L: DB.agents.filter(a => !canonGrade(a.grade)) },
     { k: 'division', t: 'Sans division', d: 'Agents non placés dans la mise en place.', L: DB.agents.filter(a => !a.division) }
@@ -1573,20 +1573,15 @@ function pStats() {
   const tr = [['Moins de 30 ans', 0, 29], ['30 – 39 ans', 30, 39], ['40 – 49 ans', 40, 49], ['50 – 59 ans', 50, 59], ['60 ans et plus', 60, 200]].map(([l, lo, hi]) => [l, A.filter(a => { const g = age(a.naissance); return g != null && g >= lo && g <= hi; }).length]);
   tr.push(['Âge inconnu', A.filter(a => age(a.naissance) == null).length]);
   const gOrder = GRADES.map(g => g.l);
-  const R = retraites(), Q = quality();
+  const Q = quality();
   const rlist = (L, empty) => L.length ? statTable(L, true) : `<p class="muted" style="font-size:13px">${empty}</p>`;
-  return `<header class="ph"><div><h2>Statistiques</h2><p class="sub">Vue d’ensemble des agents, retraites à venir et qualité des données.</p></div></header>
+  return `<header class="ph"><div><h2>Statistiques</h2><p class="sub">Vue d’ensemble des agents et qualité des données.</p></div></header>
   <div class="stats">${stat('users', '', n, 'agents enregistrés')}${stat('chart', 'g', m + ' H · ' + f + ' F', 'répartition par sexe')}${stat('shield', 'y', moy + (moy === '—' ? '' : ' ans'), 'âge moyen')}</div>
   ${prevu ? `<div class="stats" style="margin-top:10px">${stat('org', '', prevu, 'postes prévus (cadre organique)')}${stat('alert', 'y', vac, 'postes vacants')}${stat('alert', 'g', sur, 'agents en surnombre')}</div>` : ''}
   <section class="card sec2"><h3>Répartition par grade</h3>${bars(count(a => canonGrade(a.grade) || 'Non renseigné', [...gOrder, 'Non renseigné']), n)}</section>
   <section class="card sec2"><h3>Répartition par division</h3>${bars(count(a => a.division || 'Sans division'), n)}</section>
   <section class="card sec2"><h3>Tranches d’âge</h3>${bars(tr, n)}</section>
   <section class="card sec2"><h3>Situation administrative</h3>${bars(count(a => a.situation || 'Non renseignée', [...SITU, 'Non renseignée']), n)}</section>
-  <section class="card sec2" id="retraites"><h3>Départs à la retraite</h3>
-    <p class="sub" style="margin:6px 0 10px">Âge légal de la retraite : ${canPlace() ? `<input id="retAge" type="number" min="55" max="75" value="${retAge()}" style="width:80px;display:inline-block;margin:0 6px">` : `<b>${retAge()}</b> `}ans. Les agents retraités ou décédés sont exclus.</p>
-    <details open><summary><b>${R.passe.length}</b> agent(s) ont atteint ou dépassé l’âge</summary>${rlist(R.passe, 'Aucun agent n’a atteint l’âge de la retraite.')}</details>
-    <details ${R.an.length ? 'open' : ''}><summary><b>${R.an.length}</b> agent(s) l’atteignent d’ici la fin de ${new Date().getFullYear()}</summary>${rlist(R.an, 'Aucun départ prévu cette année.')}</details>
-    <details><summary><b>${R.suiv.length}</b> agent(s) l’atteignent en ${new Date().getFullYear() + 1}</summary>${rlist(R.suiv, 'Aucun départ prévu l’an prochain.')}</details></section>
   <section class="card sec2"><h3>Contrôle qualité des données</h3><p class="sub" style="margin:6px 0 10px">Anomalies à corriger pour fiabiliser les listes officielles.</p>
     ${Q.map(q => `<details><summary>${q.L.length ? `<span class="badge warn">${q.L.length}</span>` : '<span class="badge ok">0</span>'} ${esc(q.t)}</summary>${q.d ? `<p class="muted" style="font-size:13px;margin:4px 0">${esc(q.d)}</p>` : ''}${q.k && q.L.length && !isRO() ? `<button class="btn sm primary" data-act="gocomp" data-m="${q.k}" style="margin:4px 0 8px">Corriger dans « Compléter et gérer »</button>` : ''}${q.L.length ? statTable(q.L, false) : '<p class="muted" style="font-size:13px">Rien à signaler.</p>'}</details>`).join('')}</section>`;
 }
@@ -1747,7 +1742,7 @@ const HELP = [
   ['Les listes et la mise en place', `<p>Chaque liste est un tableau comme dans Excel, avec l’en-tête officiel. Vous pouvez la chercher, la filtrer, l’<b>exporter en Excel</b>, l’<b>imprimer</b> ou (sur ordinateur) l’<b>enregistrer en PDF</b> avec la date, la signature et les numéros de page.</p><p>Adm1 et Adm2 peuvent « Modifier le tableau » : renommer les en-têtes, ajouter ou supprimer des colonnes, et supprimer le fichier importé. La <b>Mise en place</b> classe les agents par division et bureau ; le <b>Cadre organique</b> compare les postes prévus et les agents en place.</p>`],
   ['Compléter et gérer plusieurs agents à la fois', `<p>La page <b>Compléter et gérer</b> sert à :</p><ul><li><b>saisir vite</b> les dates de naissance, le sexe et la division directement dans le tableau (les cases jaunes sont les informations manquantes) ;</li><li><b>filtrer</b> par division, grade, situation ou information manquante, et <b>trier</b> en touchant un en-tête de colonne ;</li><li><b>cocher plusieurs agents</b> puis les placer dans une division/bureau, changer leur situation (congé, mission…) ou leur grade, ou les supprimer ;</li><li><b>fusionner les doublons</b> : filtrez « Doublons de nom », cochez les fiches de la même personne, puis « Fusionner ». La fiche la plus complète est gardée et reçoit les informations des autres.</li></ul><p>Le placement et le changement de grade sont réservés à Adm1, Adm2 et au propriétaire. Chaque changement est inscrit dans l’historique de carrière de l’agent.</p>`],
   ['La fiche d’un agent', `<p>La fiche montre toutes les informations, l’<b>historique de carrière</b> (rempli automatiquement quand le grade, la fonction, la division ou la situation changent, et complété à la main : promotion, mutation, sanction, formation…) et les <b>pièces jointes</b> (photo ou PDF jusqu’à 4 Mo : arrêté, acte de naissance, diplôme…). Les pièces jointes restent sur l’appareil : exportez-les depuis « Base de données » pour les conserver.</p>`],
-  ['Statistiques, retraites et contrôle qualité', `<p>La page <b>Statistiques</b> montre l’effectif par grade, division, âge et situation, les postes vacants, la liste des agents qui atteignent l’âge de la retraite (réglable, 65 ans par défaut) et un <b>contrôle qualité</b> : doublons, matricules mal formés, informations manquantes. Un bouton mène directement à la correction.</p>`],
+  ['Statistiques et contrôle qualité', `<p>La page <b>Statistiques</b> montre l’effectif par grade, division, âge et situation, les postes vacants et un <b>contrôle qualité</b> : doublons, matricules mal formés, informations manquantes. Un bouton mène directement à la correction.</p>`],
   ['Sauvegardes et corbeille', `<p>Dans <b>Administration → Base de données</b> :</p><ul><li><b>Copies automatiques</b> : une par jour (7 jours) et avant chaque import ou suppression. Le propriétaire peut en restaurer une.</li><li><b>Archive</b> : téléchargez régulièrement un fichier de sauvegarde et gardez-le ailleurs que sur l’appareil (clé USB, e-mail). Un rappel s’affiche après 14 jours.</li><li><b>Corbeille</b> : une fiche supprimée reste 30 jours et peut être restaurée.</li></ul>`],
   ['Synchronisation entre appareils', `<p>Quand elle est activée par le propriétaire, les modifications se partagent automatiquement entre téléphones et ordinateurs dès qu’il y a de la connexion. Sans connexion, tout fonctionne et la mise à jour se fait plus tard. Si une même fiche est modifiée en même temps sur deux appareils, la version de l’appareil est gardée et un avertissement apparaît dans Administration, où vous pouvez prendre l’autre version.</p>`],
   ['Apparence des écrans d’accès', `<p>Dans <b>Administration → Apparence des écrans d’accès</b>, vous pouvez ajouter jusqu’à 4 photos de fond, choisir celle qui s’affiche à l’ouverture, à la connexion et au verrouillage, ou revenir à l’image d’origine. Le curseur règle l’intensité du <b>bleu tamisé</b> posé sur la photo. Le changement se propage aux appareils synchronisés.</p>`],
@@ -1887,8 +1882,8 @@ function docRows(kind) {
   const cols = listeCols();
   return { header: cols.map(c => c.label), rows: L.map((a, i) => colVals(cols, a, i)) };
 }
-const LISTE_HEAD = ['N°', 'Noms, post-noms, prénoms', 'Date de naissance', 'Date d’engagement', 'N° d’acte d’engagement', 'Sexe', 'Matricule', 'Grade', 'Fonction', 'Service d’affectation', 'Salaire', 'Montant', 'Prime', 'Montant', 'Recensé', 'Observation'];
-const listeCells = (a, i) => [i + 1, fullName(a), fmtDate(a.naissance), fmtDate(a.engagement), a.acte, a.sexe, a.matricule, gradeCode(a.grade), a.fonction, a.direction, (a.salaire || '').toUpperCase(), a.salaire_montant, (a.prime || '').toUpperCase(), a.prime_montant, (a.recense || '').toUpperCase(), a.observation];
+const LISTE_HEAD = ['N°', 'Noms, post-noms, prénoms', 'Date de naissance', 'Date d’engagement', 'N° d’acte d’engagement', 'Sexe', 'Matricule', 'Grade', 'Fonction', 'Service d’affectation', 'Salaire', 'Montant', 'Prime', 'Montant', 'Recensé', 'Observation', 'Diplôme'];
+const listeCells = (a, i) => [i + 1, fullName(a), fmtDate(a.naissance), fmtDate(a.engagement), a.acte, a.sexe, a.matricule, gradeCode(a.grade), a.fonction, a.direction, (a.salaire || '').toUpperCase(), a.salaire_montant, (a.prime || '').toUpperCase(), a.prime_montant, (a.recense || '').toUpperCase(), a.observation, a.diplome];
 function listeAgents() {
   const q = norm($('#tq') ? $('#tq').value : ''), v = $('#tDiv') ? $('#tDiv').value : '', s = $('#tSit') ? $('#tSit').value : '', sort = $('#tSort') ? $('#tSort').value : 'hier';
   const on = lsOn('liste');
@@ -1965,11 +1960,14 @@ function renderCadre() {
     <tfoot><tr><td class="l">Total</td><td class="c">${UP}</td><td class="c">${UE}</td><td></td>${admin ? '<td></td>' : ''}</tr></tfoot></table></div>
     <datalist id="dl-grade">${GRADES.map(x => `<option value="${esc(x.l)}">`).join('')}</datalist>`;
 }
-const LF = { 4: 'acte', 6: 'matricule', 8: 'fonction', 11: 'salaire_montant', 13: 'prime_montant', 15: 'observation' };
+const LF = { 4: 'acte', 6: 'matricule', 8: 'fonction', 11: 'salaire_montant', 13: 'prime_montant', 15: 'observation', 16: 'diplome' };
 const lcfgW = () => { const o = DB.org; if (!o.lcfg) o.lcfg = {}; const c = o.lcfg; c.heads = c.heads || {}; c.hidden = c.hidden || []; c.extra = c.extra || []; return c; };
 function listeCols() {
   const c = (DB.org && DB.org.lcfg) || {}, hd = c.heads || {}, hid = c.hidden || [], cols = [];
   LISTE_HEAD.forEach((h, k) => { if (!hid.includes(k)) cols.push({ k, label: hd[k] || h }); });
+  // « Diplôme » (n° 16) s'affiche juste après la date de naissance
+  const d = cols.findIndex(o => o.k === 16);
+  if (d >= 0) { const [col] = cols.splice(d, 1); cols.splice(cols.filter(o => o.k <= 2).length, 0, col); }
   (c.extra || []).forEach(x => cols.push({ k: x.id, label: x.label, extra: true, f: x.f }));
   return cols;
 }
@@ -2364,7 +2362,7 @@ function pAdmin() {
   const tiles = `<div class="tiles">
     ${it('importer', 'Importer un fichier', 'upload', 'Excel, Word ou PDF : agents et cadre organique')}
     ${it('completer', 'Compléter et gérer', 'users', 'Saisie rapide, filtres, actions en lot, doublons')}
-    ${it('stats', 'Statistiques', 'chart', 'Effectifs, retraites à venir, contrôle qualité')}
+    ${it('stats', 'Statistiques', 'chart', 'Effectifs, contrôle qualité')}
     ${it('aide', 'Aide et guide', 'info', 'Mode d’emploi, rôles et droits, problèmes fréquents')}
     ${it('base-de-donnees', 'Base de données', 'db', 'Sauvegarde, copie Cloud et archive')}
     ${it('compte', 'Mon mot de passe', 'key', 'Modifier mon accès')}
@@ -2695,8 +2693,8 @@ const F = {
   async unlock(f) {
     const msg = lockedMsg(); if (msg) return toast(msg, true);
     const p = f.p.value; let ok = false;
-    if (session && session.role === 'owner') ok = await checkOwner(p); else { const u = session && DB.users.find(x => x.id === session.id); ok = !!u && await checkPass(u, p); }
-    if (!ok) { const lock = lockBad(); return toast(lock ? 'Trop de tentatives : accès bloqué 2 minutes' : 'Mot de passe incorrect', true); }
+    if (session && session.role === 'owner') ok = await checkOwner(p); else { const u = session && DB.users.find(x => x.id === session.id); ok = !!u && f.u.value.trim().toLowerCase() === u.username.toLowerCase() && await checkPass(u, p); }
+    if (!ok) { const lock = lockBad(); return toast(lock ? 'Trop de tentatives : accès bloqué 2 minutes' : 'Identifiant ou mot de passe incorrect', true); }
     lockSet({ n: 0, until: 0 }); AutoLock.off();
   },
   async gate(f) {
@@ -2707,19 +2705,24 @@ const F = {
   },
   async activate(f) {
     const msg = lockedMsg(); if (msg) return toast(msg, true);
-    const u = DB.users.find(x => x.username.toLowerCase() === f.u.value.trim().toLowerCase());
-    if (!u) { audit('Création de mot de passe : identifiant inconnu', f.u.value.trim().slice(0, 30)); return toast('Identifiant inconnu', true); }
-    if (u.pass) return toast('Ce compte a déjà un mot de passe. Si vous l’avez perdu, demandez au propriétaire de le réinitialiser.', true);
-    if (u.blocked || (DB.ctl && DB.ctl.locked)) return toast('Ce compte est bloqué par le propriétaire.', true);
+    if (DB.ctl && DB.ctl.locked) return toast('L’application est verrouillée par le propriétaire.', true);
+    const lk = lockInfo(); if (lk.until > Date.now()) return toast('Trop de tentatives : réessayez dans quelques minutes.', true);
+    if (!(await checkOwner(f.o.value))) { const lock = lockBad(); audit('Création de compte refusée'); return toast(lock ? 'Trop de tentatives : accès bloqué 2 minutes' : 'Mot de passe propriétaire incorrect', true); }
+    lockSet({ n: 0, until: 0 });
+    const role = f.r.value, nu = f.nu.value.trim(), def = { admin: 'Adm1', cd: 'Adm2', cb: 'Adm3' }[role];
+    if (!def || !nu) return toast('Choisissez le type et l’identifiant', true);
+    let u = DB.users.find(x => x.username.toLowerCase() === nu.toLowerCase());
+    if ((u && (u.pass || u.blocked || u.role !== role)) || ['propriétaire', 'proprietaire'].includes(nu.toLowerCase())) return toast('Cet identifiant est déjà utilisé', true);
     if (f.n1.value !== f.n2.value) return toast('Les deux mots de passe sont différents', true);
-    const nu = f.nu.value.trim() || u.username;
-    if (idTaken(nu, u.id)) return toast('Cet identifiant est déjà utilisé', true);
     if (!strongPw(f.n1.value, nu)) return toast(PWMSG, true);
-    if (nu !== u.username) { audit('Identifiant modifié', u.username + ' → ' + nu); u.username = nu; }
-    u.pass = await makePass(f.n1.value); u.tmp = false; audit('Mot de passe créé', u.username);
+    const hash = await makePass(f.n1.value);
+    if (!u) u = DB.users.find(x => x.role === role && !x.pass && !x.blocked && x.username === def);
+    if (!u) { u = { id: uid(), username: nu, pass: '', role }; DB.users.push(u); }
+    Object.assign(u, { username: nu, pass: hash, tmp: false, mustChange: false });
     session = { id: u.id, username: u.username, role: u.role, mustChange: false };
     try { localStorage.setItem('dfl_s', JSON.stringify(session)); } catch (e) {}
-    toast('Mot de passe créé'); location.hash = '#/accueil'; route();
+    AutoLock.last = Date.now(); audit('Compte créé', nu + ' — ' + ROLES[role]);
+    toast('Compte créé'); location.hash = '#/accueil'; route();
   },
   async ownerlogin(f) {
     const msg = lockedMsg(); if (msg) return toast(msg, true);
@@ -2749,7 +2752,7 @@ const F = {
     const lk = lockInfo(); if (lk.until && lk.until <= Date.now() && lk.n >= 10) { lk.n = 0; lk.until = 0; lockSet(lk); }
     if (lk.until > Date.now()) return toast(`Trop de tentatives. Réessayez dans ${Math.ceil((lk.until - Date.now()) / 60000)} minute(s).`, true);
     const u = f.u.value.trim().toLowerCase(), user = DB.users.find(x => x.username.toLowerCase() === u);
-    if (user && !user.pass) return toast('Ce compte n’a pas encore de mot de passe : utilisez « Créer mon mot de passe ».', true);
+    if (user && !user.pass) return toast('Ce compte n’a pas encore de mot de passe : utilisez « Créer un compte Adm » avec le même identifiant.', true);
     const ok = user ? await checkPass(user, f.p.value) : (await kdf('x', 'y').catch(() => 0), false);
     if (!ok) {
       const n = lk.n + 1; lockSet({ n, until: n >= 10 ? Date.now() + 2 * 60000 : 0 });
@@ -2923,12 +2926,16 @@ const bump = () => { return;  clearTimeout(idle); if (session) idle = setTimeout
 /* ================= Démarrage ================= */
 (async () => {
   await Store.open();
-  let d = await Store.get();
+  let d = await Store.get(), oldOwner = '';
   if (d && Array.isArray(d.agents) && !(d.meta && d.meta.gen === DATA_GEN)) { /* données d'une ancienne version : mises de côté, jamais comptées */
     if (d.agents.length || (d.users || []).length) { await Store.keepLegacy(d); LEGACY = { n: d.agents.length }; }
+    oldOwner = d.owner || '';
+    /* la synchronisation est coupée pour ne pas ramener les anciennes données ni les effacer sur le serveur */
+    try { ['dfl_sync_cfg', 'dfl_sync_st', 'dfl_s'].forEach(k => localStorage.removeItem(k)); sessionStorage.removeItem('dfl_s'); } catch (e) {}
     d = null;
-  } else if (!d) { const lg = await Store.getLegacy(); if (lg && lg.agents.length) LEGACY = { n: lg.agents.length }; }
+  } else { const lg = await Store.getLegacy(); if (lg && lg.agents.length) LEGACY = { n: lg.agents.length }; }
   DB = (d && Array.isArray(d.agents)) ? migrate(d) : seed();
+  if (oldOwner) DB.owner = oldOwner;
   if ((Store.kind === 'native' || Store.kind === 'desktop') && DB.meta.lastAuto !== today()) { try { await Store.writeRaw(AUXFILE, JSON.stringify(DB)); DB.meta.lastAuto = today(); } catch (e) {} save(); }
   Store.set(DB); Sync.start();
   try { const s = localStorage.getItem('dfl_s') || sessionStorage.getItem('dfl_s'); if (s) { const x = JSON.parse(s); if (x.role === 'owner' || DB.users.some(u => u.id === x.id)) session = x; } } catch (e) {}
